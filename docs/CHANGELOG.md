@@ -1,3 +1,13 @@
+## v2.4.5
+
+- **渠道注册表**：新增 `wb_channels.py` 作为文本渠道的唯一来源——出口、路由前缀、名称、适配器、计费方式、设置默认值、排序、账号帮助、额度链接与余额能力；设置状态、不可计价策略、模型网关 Provider、面板渠道清单与账号页入口都由它生成。新增 `wb_channel_accounts.py` 统一 API Key 与 MiniMax 账号的列出、保存与余额查询，新增渠道不再需要分别修改设置、路由与面板三处。
+- **面板设置原子提交**：`/panel/settings` 的校验拆到 `wb_panel_settings.py`；`wb_settings.SettingsTransaction` 把各 setter 先写进线程私有草稿，全部字段通过后一次落盘——任一字段被拒时不再留下半套已保存的设置。读-改-写共用一把锁，CodeArts 单独的锁随之移除。
+- **Dashboard 源码化**：页面、脚本、样式拆到 `dashboard_src/`（11 个页面、19 个脚本、4 份样式、4 个渠道运行时组件），`scripts/build_dashboard.py` 组装单文件 `dashboard.html` 并支持 `--check` 校验同步；渠道清单在构建时注入，`CONTRIBUTING.md` 补充面板源码规范。
+- **面板加载**：`dashboard.html` 按 `Accept-Encoding` 权重提供 gzip（1.6 MB → 459 KB），两种编码各自返回独立 ETag，命中 `If-None-Match` 时回 304。
+- **运行详情搜索**：请求列表支持服务端搜索（模型、账号昵称、API Key 名称或 ID，上限 128 字符），输入防抖 320 ms；搜索撞扫描上限时用游标「继续搜索更早记录」，日志轮转或变化时自动从最新记录重搜并提示。
+- **智谱 / DeepSeek**：请求选项按渠道分发表（思考档位、`tool_stream`、`clear_thinking`、`stream_options`），余额查询改为通用的 `balance(realm)`。
+- 全量测试：**318 个套件：237 个 Python + 81 个 JS，318 passed, 0 failed, 0 skipped**。
+
 ## v2.4.4
 
 - **智谱编程套餐与 DeepSeek API 接入**：新增 `zhipu/`、`deepseek/` 两个文本渠道，用官方 API Key 作上游（智谱编程套餐、DeepSeek 开放平台），与现有渠道共用网关模型清单、API Key 绑定、默认出口和用量统计。账号页可添加多个 Key，智谱按套餐站点刷新模型目录，DeepSeek 账号可查询官方余额；用量按渠道归入运行详情。
