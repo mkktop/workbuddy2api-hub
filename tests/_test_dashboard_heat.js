@@ -36,9 +36,9 @@ const fmtDate = epoch => {
     String(d.getDate()).padStart(2, '0')].join('-');
 };
 const media = {matches: false};
-const factory = new Function('$', 'fmtDate', 'fmtCompact', 'Date', 'window', 'document',
+const factory = new Function('$', 'fmtDate', 'fmtCompact', 'fmt', 'Date', 'window', 'document',
   html.slice(start, end) + '\nreturn buildHeatGrid;');
-const build = factory(element, fmtDate, String, FakeDate, {matchMedia: () => media}, {});
+const build = factory(element, fmtDate, String, String, FakeDate, {matchMedia: () => media}, {});
 const series = [
   {at: new RealDate(2026, 8, 21).getTime() / 1000, requests: 4, total_tokens: 40},
   {at: new RealDate(2026, 8, 22).getTime() / 1000, requests: 7, total_tokens: 70},
@@ -51,6 +51,8 @@ build({series});
 assert.match(element('hmGrid').innerHTML, /data-d="2026-09-22" data-r="7"/);
 assert.match(element('hmStats').innerHTML, /<b>11<\/b><span>总请求/);
 assert.match(element('hmGrid').innerHTML, /data-d="2026-09-22"[^>]*aria-current="date"/);
+assert.match(element('hmGrid').innerHTML, /aria-label="2026-09-22 · 请求数 7 · Token 70"/);
+assert.equal(element('hmCalendarTools').hidden, false);
 
 // Data beyond the displayed dates must not skew the legend or peak-day summary.
 build({series: series.concat({at: new RealDate(2025, 8, 1).getTime() / 1000, requests: 1000})});

@@ -39,6 +39,7 @@ import matrix_legs  # noqa: E402
 import portable_runtime  # noqa: E402
 import release_tools as tools  # noqa: E402
 import wb_update_portable as portable_update  # noqa: E402
+from scripts import build_dashboard  # noqa: E402
 
 # The legs the repository has to keep running for a release today. The gate
 # reads them from tests.yml rather than from this tuple - this is the
@@ -245,6 +246,9 @@ def check_release_writers(text):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_dashboard_bundle_matches_editable_sources(self):
+        self.assertEqual(read("dashboard.html"), build_dashboard.assemble())
+
     def test_every_listed_path_exists(self):
         for name in tools.read_manifest():
             self.assertTrue(os.path.isfile(os.path.join(ROOT, name)),

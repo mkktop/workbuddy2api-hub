@@ -1,0 +1,80 @@
+  <div id="pageRuntime" class="main-page">
+  <div class="runtime-overview">
+  <div class="runtime-monitor-head">
+    <h2>运行概况</h2>
+    <span class="badge" id="runtimeGatewayStatus"><span id="runtimeGatewayDot" class="dot"></span><span id="runtimeGatewayText">连接中</span></span>
+  </div>
+  <div role="group" aria-label="按渠道筛选运行详情">
+    <div class="runtime-scope-head">
+      <span>渠道范围</span>
+      <button type="button" id="runtimeAll" class="sec" onclick="switchRuntimeRealm('all')" aria-pressed="true">全部渠道</button>
+    </div>
+    <div class="realm-cards-grid">
+      <!-- @channels runtime -->
+    </div>
+  </div>
+  <p id="runtimeScopeNote" class="runtime-summary-note">全部请求 · 累计用量</p>
+  <div class="gw-summary"><div class="cards" id="cards"></div></div>
+  </div>
+
+  <section id="recentRequestsSection">
+    <div class="sec-head">
+      <h2>请求列表<em id="recentRealmTag"></em><em id="recentCount"></em></h2>
+      <div class="sec-tools">
+        <span class="seg-label">显示条数:</span>
+        <div class="seg" role="group" aria-label="显示条数">
+          <button class="range-btn" id="btnRecentLimit10" onclick="setRecentLimit(10)">10</button>
+          <button class="range-btn" id="btnRecentLimit20" onclick="setRecentLimit(20)">20</button>
+          <button class="range-btn" id="btnRecentLimit50" onclick="setRecentLimit(50)">50</button>
+          <button class="range-btn" id="btnRecentLimit100" onclick="setRecentLimit(100)">100</button>
+        </div>
+      </div>
+    </div>
+    <div class="console-filterbar recent-filterbar" aria-label="请求列表筛选">
+      <form class="recent-search" role="search" onsubmit="event.preventDefault();submitRecentSearch(true)">
+        <input id="recentSearchFilter" class="console-search" type="search" placeholder="模型、账号、Key 名称或 ID" aria-label="搜索当前渠道的请求记录" maxlength="128" autocomplete="off" oninput="if(!event.isComposing) scheduleRecentSearch()" oncompositionend="scheduleRecentSearch()">
+        <button type="submit" class="sec">搜索</button>
+      </form>
+      <select id="recentOutcomeFilter" aria-label="请求结果" title="成功 = 正常完成；失败 = 失败 / 上游中断 / 客户端取消" onchange="setRecentFilter('outcome', this.value)">
+        <option value="">全部结果</option><option value="completed">成功</option><option value="failed">失败</option>
+      </select>
+      <select id="recentAccountFilter" data-cs-search="on" aria-label="按账号过滤" onchange="setRecentFilter('account', this.value)">
+        <option value="">全部账号</option>
+      </select>
+      <select id="recentModelSelect" data-cs-search="on" aria-label="按模型过滤" onchange="setRecentFilter('model', this.value)">
+        <option value="">全部模型</option>
+      </select>
+      <select id="recentKeySelect" data-cs-search="on" aria-label="按 Key 过滤" onchange="setRecentFilter('key', this.value)">
+        <option value="">全部 Key</option>
+      </select>
+      <span class="console-filter-count" id="recentFilterCount" role="status"></span>
+      <button type="button" class="sec mini" onclick="clearRecentFilters()">清除筛选</button>
+    </div>
+    <div id="recent" class="table-wrap" aria-busy="false"></div>
+    <div id="recentPagination" class="pager">
+      <div id="recentPageInfo">第 1 / 1 页 · 共 0 条记录</div>
+      <div class="pager-btns">
+        <button type="button" class="sec mini" id="recentNewer" onclick="openRecentHistory(false)" hidden>返回较新记录</button>
+        <button class="sec mini" id="btnRecentPrev" onclick="changeRecentPage(-1)">上一页</button>
+        <div id="recentPageButtons" class="pager-btns"></div>
+        <button class="sec mini" id="btnRecentNext" onclick="changeRecentPage(1)">下一页</button>
+        <button type="button" class="sec mini" id="recentOlder" onclick="openRecentHistory(true)" hidden>继续搜索更早记录</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="console-insights" id="consoleInsights">
+    <div class="console-insight">
+      <div class="console-insight-head"><h2>请求 Token 分布</h2><span class="console-insight-note" id="consoleUsageNote">当前页请求</span></div>
+      <div class="console-usage-empty" id="consoleUsageEmpty">当前页暂无请求</div>
+      <canvas id="consoleUsageChart" height="168" aria-label="当前页请求的 Token 用量图" role="img" hidden></canvas>
+      <div id="consoleModelShare" hidden></div>
+    </div>
+    <div class="console-insight">
+      <div class="console-insight-head"><h2>账号状态</h2></div>
+      <div id="consoleAccountHealth"></div>
+    </div>
+  </div>
+
+  </div><!-- /pageRuntime -->
+

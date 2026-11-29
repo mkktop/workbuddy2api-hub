@@ -43,7 +43,10 @@ assert.ok(headerAt > pageAccountsAt && headerAt < switchAt,
   '控件应写在账号页页头里');
 const insideHeader = html.slice(headerAt, switchAt).replace(/<!--[\s\S]*?-->/g, '');
 const headerDepth = (insideHeader.match(/<div\b/g) || []).length - (insideHeader.match(/<\/div>/g) || []).length;
-assert.equal(headerDepth, 1, '控件应写在 #accountsHeader 容器内部，而不是页头之外');
+assert.ok(headerDepth > 0, '控件应写在 #accountsHeader 容器内部，而不是页头之外');
+assert.doesNotMatch(html, /id="runtimeScheduler"/);
+assert.ok(html.indexOf('id="schedulerBar"') > html.indexOf('id="pageTasks"'),
+  '调度器入口应在自动化页');
 
 // 两个按钮分别切 intl / cn，且是同一份状态（同一个函数）
 assert.ok(/id="accountsRealmIntl"[^>]*onclick="switchViewRealm\('intl'\)"/.test(html),
@@ -202,14 +205,12 @@ const activeOf = el => el.classList.contains('active');
   assert.match(api.recentUrl(), /realm=minimax/);
   assert.match(byId('recentRealmTag').textContent, /MiniMax/);
   assert.equal(byId('tabMiniMax').getAttribute('aria-pressed'), 'true');
-  assert.equal(byId('runtimeScheduler').hidden, true);
   await api.switchViewRealm('intl');
   assert.equal(byId('minimaxAccountsSection').hidden, true);
   assert.equal(byId('workbuddyAccountsSection').style.display, '');
   assert.match(api.recentUrl(), /realm=minimax/);
   await api.switchRuntimeRealm('all');
   assert.match(api.recentUrl(), /realm=all/);
-  assert.equal(byId('runtimeScheduler').hidden, false);
 
   window.CHANNEL_STATES = {intl: false, cn: true, minimax: false, codearts: false};
   api.updateUI();

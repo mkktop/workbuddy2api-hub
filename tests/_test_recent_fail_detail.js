@@ -23,6 +23,7 @@ const REQUESTS = [];
 
 const ROWS = [
   {iso: '2026-11-12T17:48:24', model: 'step-5-preview', stream: false,
+   realm: 'cn',
    outcome: 'failed', status: 429, message: 'HTTP 429 rate limit exceeded for account 166****8472',
    elapsed_ms: 621, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0,
    account: 'uid-aaaa1111', key: 'k-1', key_name: 'ops-key'},
@@ -119,12 +120,12 @@ const api = new Function(script + `
   check('失败行是可点的按钮（不再是死标签）',
         failed && /<button/.test(failed['结果'])
         && /class="badge [^"]*badge-btn"/.test(failed['结果'])
-        && /onclick="openRecentFailDetail\(\d+\)"/.test(failed['结果']),
+        && /onclick="openRecentFailDetail\(\d+, this\)"/.test(failed['结果']),
         failed && failed['结果']);
   check('客户端取消同样可点，方便看它为什么被中断',
         aborted && /badge-btn/.test(aborted['结果']), aborted && aborted['结果']);
 
-  const idx = Number((failed['结果'].match(/openRecentFailDetail\((\d+)\)/) || [])[1]);
+  const idx = Number((failed['结果'].match(/openRecentFailDetail\((\d+), this\)/) || [])[1]);
 
   // 点开详情：弹窗要 show，内容要带上码与上游原话，元信息要带模型与账号。
   api.openRecentFailDetail(idx);
@@ -134,6 +135,7 @@ const api = new Function(script + `
   check('弹窗里有 HTTP 状态码', /HTTP 429/.test(msg), msg);
   check('弹窗里有上游原话', /rate limit exceeded/.test(msg), msg);
   check('弹窗元信息带模型', /step-5-preview/.test(meta), meta.slice(0, 120));
+  check('弹窗元信息带渠道', /WorkBuddy 国内版/.test(meta));
   check('弹窗元信息带账号', /uid-aaaa/.test(meta), meta.slice(0, 200));
   check('弹窗元信息带 API Key 显示名', /ops-key/.test(meta), meta.slice(0, 200));
 
@@ -175,11 +177,21 @@ const api = new Function(script + `
         REQUESTS.join(' | '));
 
   REQUESTS.length = 0;
+  api.setRecentFilter('query', '中文 ops');
+  await api.waitRefreshIdle();
+  check('搜索在服务端与已有筛选叠加', REQUESTS.some(url => {
+    const search = new URL(url, 'http://panel').searchParams;
+    return search.get('q') === '中文 ops' && search.get('page') === '1' && search.get('outcome') === 'failed';
+  }), REQUESTS.join(' | '));
+  check('修改搜索只读取请求列表', REQUESTS.every(url => url.startsWith('/usage/recent?')),
+    REQUESTS.join(' | '));
+
+  REQUESTS.length = 0;
   api.clearRecentFilters();
   await api.waitRefreshIdle();
   check('清除筛选后取数 URL 不再带过滤参数',
         REQUESTS.some(u => u.includes('/usage/recent')
-          && !/account=|model=|key=|outcome=/.test(u)), REQUESTS.join(' | '));
+          && !/account=|model=|key=|outcome=|[?&]q=/.test(u)), REQUESTS.join(' | '));
 
   console.log('recent failure-detail / filter assertions passed (' + checks + ' checks)');
 })().catch(e => {

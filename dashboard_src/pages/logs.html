@@ -1,0 +1,58 @@
+  <div id="pageLogs" class="main-page">
+    <div class="logs-workspace">
+    <div class="log-toolbar">
+      <div class="log-toolbar-main">
+        <span id="logStatsBadge" class="log-stats">加载中...</span>
+        <div class="sec-tools">
+          <button class="sec mini" onclick="fetchNewLogs(true)" title="立即拉取最新日志">刷新</button>
+          <button class="sec mini is-live" id="btnToggleLogAuto" onclick="toggleLogAuto()">实时监听中</button>
+          <button class="sec mini" id="btnToggleLogScroll" onclick="toggleLogScroll()">自动滚屏: 开</button>
+          <button class="sec mini" onclick="copyFilteredLogs()" title="复制当前视图显示的日志">复制</button>
+          <details class="log-actions">
+            <summary>更多操作</summary>
+            <div class="log-actions-menu">
+              <button class="sec mini" onclick="exportLogsFile()" title="下载为 .log 文件">导出</button>
+              <button class="danger mini" onclick="clearServerLogs()" title="清空所有日志">清空</button>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="logPageHint" class="log-hint">实时捕获反向代理请求、流式转发、调度巡检、任务打卡与异常告警（内存保留最新 2000 条）</div>
+    </div>
+
+    <!-- 筛选控制工具栏 -->
+    <div class="log-filters">
+      <div class="log-seg">
+        <button class="range-btn active" id="btnLogLvlAll" onclick="setLogFilterLevel('')">全部级别</button>
+        <button class="range-btn" id="btnLogLvlInfo" onclick="setLogFilterLevel('INFO')">INFO</button>
+        <button class="range-btn" id="btnLogLvlWarn" onclick="setLogFilterLevel('WARN')">WARN</button>
+        <button class="range-btn" id="btnLogLvlError" onclick="setLogFilterLevel('ERROR')">ERROR</button>
+      </div>
+
+      <!-- 模块筛选按钮由 renderLogTagFilters() 按当前日志里真正出现过的 tag
+           动态生成：后端细分出新的 tag 时这里自动多一个按钮，不必同步改。 -->
+      <div id="logTagBar" class="log-seg">
+        <button class="range-btn active" data-tag="" onclick="setLogFilterTag('')">全部模块</button>
+      </div>
+
+      <div class="log-search-wrap">
+        <input id="logSearchInput" type="text" placeholder="过滤关键字 (如 deepseek, 11128, 401, error)..."
+               oninput="onLogSearchInput()">
+      </div>
+    </div>
+
+    <!-- 终端视窗 -->
+    <div class="log-viewport">
+      <div class="log-viewport-head">
+        <div class="log-head-left">
+          <span class="log-file">wb-proxy-console.log</span>
+        </div>
+        <div id="logTerminalStatus" class="log-status">就绪</div>
+      </div>
+      <div id="logTerminalBody" class="log-body" onscroll="handleLogTerminalScroll()">
+        <div class="log-empty">正在拉取网关日志...</div>
+      </div>
+    </div>
+    </div><!-- /logs-workspace -->
+  </div>
+

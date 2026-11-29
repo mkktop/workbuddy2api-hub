@@ -1,0 +1,1322 @@
+  <div id="pageSettings" class="main-page">
+    <div class="settings-workspace">
+    <div class="next-settings-groups" id="nextSettingsGroups" role="group" aria-label="设置">
+      <button type="button" class="next-settings-group active" data-settings-group="basic" onclick="nextSettingsGroup('basic', this)">基础</button>
+      <button type="button" class="next-settings-group" data-settings-group="api" onclick="nextSettingsGroup('api', this)">API 与出口</button>
+      <button type="button" class="next-settings-group" data-settings-group="model" onclick="nextSettingsGroup('model', this)">模型与定价</button>
+      <button type="button" class="next-settings-group" data-settings-group="automation" onclick="nextSettingsGroup('automation', this)">自动化</button>
+      <button type="button" class="next-settings-group" data-settings-group="stability" onclick="nextSettingsGroup('stability', this)">稳定性</button>
+      <button type="button" class="next-settings-group" data-settings-group="system" onclick="nextSettingsGroup('system', this)">日志与系统</button>
+    </div>
+    <div class="settings-content">
+    <div class="next-settings-head">
+      <div>
+        <h2 id="nextSettingsTitle">基础</h2>
+        <p id="nextSettingsDesc">面板密码、语言和显示偏好。</p>
+      </div>
+      <label class="field settings-jump">
+        <span class="field-label">跳转到设置项</span>
+        <select id="settingsSectionJump" data-native-select onchange="jumpToSettingsSection(this)"></select>
+      </label>
+    </div>
+
+    <section data-settings-section="basic">
+      <h2>面板访问密码 <em id="setPwdState"></em></h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">用于打开本看板。默认密码为 <b>admin</b>，建议立即修改。</div>
+      <div class="set-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:1;min-width:180px">
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">当前密码</div>
+          <input id="setPwdCurrent" type="password" placeholder="当前密码"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <div style="flex:1;min-width:180px">
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">新密码</div>
+          <input id="setPwdNew" type="password" placeholder="至少 4 位"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <button onclick="savePanelPassword(this)">修改密码</button>
+      </div>
+    </section>
+
+    <section data-settings-section="basic">
+      <h2>界面语言 <em id="setUiLanguageState"></em></h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
+        这里设置的是这台网关的实例默认语言；右上角语言按钮只覆盖当前浏览器，换端口、主机名或清掉站点数据后会回退到这个默认值。
+      </div>
+      <div class="set-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:1;min-width:220px">
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">实例默认语言</div>
+          <select id="setUiLanguage" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            <option value="zh">简体中文</option>
+            <option value="zh-Hant">正體中文（台灣）</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <button onclick="saveUiLanguage(this)">保存默认语言</button>
+        <button class="sec" onclick="clearUiLanguageOverride(this)">清除本浏览器的语言覆盖</button>
+      </div>
+    </section>
+
+    <section data-settings-section="basic">
+      <h2>顶部页签显示 <em id="setPagesState"></em></h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
+        取消勾选可隐藏对应功能入口，勾选后恢复；偏好保存在本网关。「设置」入口固定保留。
+      </div>
+      <div class="set-flex" id="setPagesList" style="display:flex;flex-wrap:wrap;gap:8px 20px"></div>
+    </section>
+
+    <section data-settings-section="basic">
+      <h2>面板窗口限高 <em id="setWinMaxHeightState"></em></h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
+        每个窗口（区块）超过这个高度时在窗口内部滚动，不再把整页拉长；滚动时标题行固定在窗口顶部。单位像素；填 0 表示不限。
+      </div>
+      <div class="set-flex" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:12px;color:var(--dim)">窗口最高高度（像素，0 = 不限）</span>
+        <input id="setWinMaxHeight" type="number" min="0" max="4000" step="20" value="640"
+               style="width:110px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+        <button class="sec" onclick="saveWinMaxHeight(this)">保存</button>
+      </div>
+    </section>
+
+    <section id="sectionChannels" data-settings-section="api">
+      <h2>文本渠道</h2>
+      <p class="set-desc">勾选要开放模型调用的渠道。各渠道的账号在「账号」页添加和维护，停用渠道会保留账号。</p>
+      <div class="channel-settings-grid">
+        <!-- @channels switch-settings -->
+      </div>
+      <div class="channel-settings-actions">
+        <button type="button" class="primary" id="saveChannelsBtn" onclick="saveChannels(this)" disabled>保存渠道</button>
+        <a class="sec" href="/?tab=accounts" onclick="nextGo('accounts'); return false">管理账号</a>
+      </div>
+    </section>
+
+    <section data-settings-section="api">
+      <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">模型调用 API Key <em id="setKeyState"></em></h2>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            客户端用此 Key 调用模型。可绑定一个上游出口，也可留空，通过模型 ID 前缀选择已授权的出口。
+          </div>
+        </div>
+        <button onclick="addApiKeyRow()">+ 添加 API Key</button>
+      </div>
+      <div id="keyList"></div>
+      <details id="apiKeyExamples" style="margin-top:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:10px 12px">
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--fg)">配置示例（Base URL / cURL / 各协议端点）</summary>
+        <div style="font-size:12px;color:var(--dim);margin-top:8px">
+          Base URL 固定为当前面板地址加 <code>/v1</code>；鉴权统一使用 <code>Authorization: Bearer &lt;API_KEY&gt;</code>。
+          <div id="apiKeyExampleBase" class="mono" style="margin:6px 0;color:var(--fg);word-break:break-all"></div>
+          <pre id="apiKeyExampleCurl" class="mono" style="white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--fg);font-size:11px;line-height:1.55"></pre>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button class="sec mini" type="button" onclick="copyApiKeyExample('base', this)">复制 Base URL</button>
+            <button class="sec mini" type="button" onclick="copyApiKeyExample('curl', this)">复制 cURL</button>
+          </div>
+          <div style="margin-top:10px;line-height:1.75">
+            <div><code>GET /v1/models</code> · 模型清单</div>
+            <div><code>POST /v1/chat/completions</code> · OpenAI Chat Completions</div>
+            <div><code>POST /v1/responses</code> · OpenAI Responses</div>
+            <div><code>POST /v1/messages</code> · Anthropic Messages（先在「设置 → 模型与定价」中启用）</div>
+          </div>
+          <div style="font-size:11px;color:var(--dim);margin-top:8px">
+            LAN 模式下把 Base URL 换成其他设备可访问的网关地址，端口与路径保持不变。
+          </div>
+        </div>
+      </details>
+      <!-- 已删除的 Key 只留名字和日期：密钥已抹掉，所以这里没有「复制」。
+           历史用量按 id 记账，删掉这一行会让那些请求变成「未知 key」。 -->
+      <div id="deletedKeySection"></div>
+    </section>
+
+    <section id="sectionLegacyRouting" data-settings-section="api">
+      <h2>旧客户端路由</h2>
+      <p class="set-desc">默认上游用于不带 /v1 的旧文本路径。标准 /v1 请求按模型 ID 前缀自动选路。</p>
+      <div class="set-row">
+        <label class="field"><span class="field-label">旧路径默认上游</span><select id="legacyRealmSelect" disabled></select></label>
+        <button type="button" class="sec" id="saveLegacyRealmBtn" onclick="saveLegacyRealm(this)" disabled>保存</button>
+      </div>
+    </section>
+
+    <section data-settings-section="api">
+      <h2>CodeArts 高级参数 <em id="setCodeartsState"></em></h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px"
+               title="按后台整点排程签到，只对已启用账号执行">
+          <input id="setCodeartsAutoCheckin" type="checkbox" style="width:16px;height:16px">
+          每天自动签到
+        </label>
+        <div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">单账号并发</div>
+          <input id="setCodeartsMaxConcurrent" type="number" min="1" max="20" value="1"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">管理超时（秒）</div>
+          <input id="setCodeartsTimeout" type="number" min="1" max="600"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">流式超时（秒）</div>
+          <input id="setCodeartsStreamTimeout" type="number" min="1" max="3600"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+        <div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">模型缓存（秒）</div>
+          <input id="setCodeartsModelsTtl" type="number" min="1" max="3600"
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+        </div>
+      </div>
+      <div class="set-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+        <button onclick="saveCodeartsSettings(this)">保存 CodeArts 设置</button>
+        <button class="sec" onclick="testCodeartsConnection(this)">测试连接</button>
+        <span id="setCodeartsHint" style="font-size:12px;color:var(--dim)"></span>
+      </div>
+    </section>
+
+    <section data-settings-section="api">
+      <h2>出站 TLS 状态 <em id="setOutboundTlsState"></em></h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
+        默认 auto：优先使用随包 Go/uTLS 桥，不可用时自动回退 Python/OpenSSL。
+        这里只显示脱敏状态；桥认证密钥、代理凭据和账号 token 不会返回浏览器。
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
+        <div><div style="font-size:12px;color:var(--dim);margin-bottom:4px">请求模式</div><b id="setOutboundTlsMode" class="mono">-</b></div>
+        <div><div style="font-size:12px;color:var(--dim);margin-bottom:4px">桥状态</div><b id="setOutboundTlsBridge" class="mono">-</b></div>
+        <div><div style="font-size:12px;color:var(--dim);margin-bottom:4px">最近路线</div><b id="setOutboundTlsRoute" class="mono">-</b></div>
+        <div><div style="font-size:12px;color:var(--dim);margin-bottom:4px">最近回退</div><b id="setOutboundTlsFallback" class="mono">-</b></div>
+        <div><div style="font-size:12px;color:var(--dim);margin-bottom:4px">自动重试</div><b id="setOutboundTlsRetry" class="mono">-</b></div>
+      </div>
+      <div id="setOutboundTlsWhen" style="font-size:11px;color:var(--dim);margin-top:10px"></div>
+    </section>
+
+    <section data-settings-section="api">
+      <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">账号代理槽 <em id="slotState"></em></h2>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            每个账号固定绑定一个出口代理槽。槽位地址变化时绑定账号自动跟随；禁用或删除后回退直连。
+          </div>
+        </div>
+        <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="sec" onclick="discoverProxySlots(this)">自动发现 mihomo 端口</button>
+          <button class="sec" onclick="runSubBridgeTest(this)">测试订阅转换</button>
+          <button class="sec" onclick="runSubBridgeImport(this)">订阅转换并导入</button>
+          <button class="sec" onclick="addProxySlotRow()">+ 添加槽位</button>
+          <button onclick="saveProxySlots(this)">保存槽位</button>
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <div style="font-size:12px;color:var(--dim);margin-bottom:6px">
+          订阅链接（每行一条，支持 Clash/Mihomo 订阅、V2Ray/SS/SSR/Trojan 订阅或 base64，也可以直接填 http/socks5 代理）
+        </div>
+        <textarea id="subBridgeSubs" class="mono" style="width:100%;min-height:92px;font-size:12px" placeholder="https://example.com/sub&#10;socks5://user:pass@host:port"></textarea>
+        <div class="set-flex" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="sec" onclick="loadSubBridgeSubs(this)">读取当前订阅</button>
+          <button class="sec" onclick="saveSubBridgeSubs(this,false)">保存订阅</button>
+          <button class="sec" onclick="saveSubBridgeSubs(this,true)">保存并转换</button>
+        </div>
+      </div>
+      <div id="slotList"></div>
+      <div id="slotDiscover"></div>
+    </section>
+
+    <section data-settings-section="api">
+      <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+        <div>
+          <h2 style="margin:0">账号限额 <em id="setLimitsState"></em></h2>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            五条护栏默认按<b>全局默认</b>生效，同时作用于<b>国际版</b>与<b>国内版</b>；需要时可单独给某一版本设值，留空即<b>继承全局</b>。每条护栏填 0 表示关闭该项。
+          </div>
+        </div>
+        <div class="set-flex" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            <input id="setLimitsPerRealm" type="checkbox" style="width:16px;height:16px"
+                   onchange="toggleLimitRealms(this.checked)">
+            分别设置国际版 / 国内版
+          </label>
+          <button onclick="saveLimits(this)">保存限额</button>
+        </div>
+
+      </div>
+      <div class="table-wrap">
+        <table class="data-cards limits-cards">
+          <thead>
+            <tr>
+              <th style="min-width:240px;width:46%">护栏</th>
+              <th style="width:18%">全局默认</th>
+              <th class="limit-realm-col" style="width:18%;display:none">国际版</th>
+              <th class="limit-realm-col" style="width:18%;display:none">国内版</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="limit-name">
+                <div style="font-weight:600;color:var(--fg)">保留积分 <em id="setReserveState"></em></div>
+                <div style="font-size:12px;color:var(--dim);margin-top:2px">
+                  账号余额低于该值时不再接单，避免余额被用尽后触发上游的短信提醒。
+                </div>
+              </td>
+              <td data-label="全局默认"><input id="limitGlobalReserve" class="limit-input" type="number" min="0" step="1" value="0"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlReserve" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnReserve" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+            </tr>
+            <tr>
+              <td class="limit-name">
+                <div style="font-weight:600;color:var(--fg)">每日 Token 限额 <em id="setDailyTokenState"></em></div>
+                <div style="font-size:12px;color:var(--dim);margin-top:2px">
+                  账号当日消耗的 token 达到该值后暂停接单，请求自动切到其他账号；本地时间 0 点后自动恢复。与「保留积分」各自独立，任一命中都会暂停接单。
+                </div>
+              </td>
+              <td data-label="全局默认"><input id="limitGlobalDailyToken" class="limit-input" type="number" min="0" step="1000000" value="0"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+            </tr>
+            <tr>
+              <td class="limit-name">
+                <div style="font-weight:600;color:var(--fg)">每日积分限额 <em id="setDailyCreditState"></em></div>
+                <div style="font-size:12px;color:var(--dim);margin-top:2px">
+                  账号当日消费的积分达到该值后，只允许请求免费模型（目录中标记为 x0.00 的模型），需要花费积分的模型自动切到其他账号；本地时间 0 点后自动恢复。
+                </div>
+              </td>
+              <td data-label="全局默认"><input id="limitGlobalDailyCredit" class="limit-input" type="number" min="0" step="1" value="0"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlDailyCredit" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnDailyCredit" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+            </tr>
+            <tr>
+              <td class="limit-name">
+                <div style="font-weight:600;color:var(--fg)">按模型每日 Token 限额 <em id="setModelDailyTokenState"></em></div>
+                <div style="font-size:12px;color:var(--dim);margin-top:2px">
+                  账号在单个模型上当日消耗的 token 达到该值后，该模型自动切到其他账号（同一账号的其他模型不受影响）；本地时间 0 点后自动恢复。
+                </div>
+              </td>
+              <td data-label="全局默认"><input id="limitGlobalModelDailyToken" class="limit-input" type="number" min="0" step="1000000" value="0"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlModelDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnModelDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+            </tr>
+            <tr>
+              <td class="limit-name">
+                <div style="font-weight:600;color:var(--fg)">临期积分优先 <em id="setExpiringWindowState"></em></div>
+                <div style="font-size:12px;color:var(--dim);margin-top:2px">
+                  账号「最早到期的积分包」（还有剩余、且到期会真正作废的那些）距今不超过该天数时，分派优先使用临期积分的账号——份额同时看两件事：离到期越近越大，包里剩的积分越多也越大（对数压缩，剩 30 分不会变成 30 倍）；但不会全压在一个账号上，到期日与剩余量都相同的账号彼此等权轮流。这些账号暂时都不可用（冷却、达日限额等）时，其他账号照常顶上。填 0 表示关闭；天数取自各账号最近一次刷新的积分数据。
+                </div>
+                <label class="switch" style="margin-top:8px">
+                  <input id="setExpiringWindowToggle" type="checkbox" onchange="toggleExpiringWindow(this)">
+                  <span class="switch-track"></span>
+                  <span style="font-size:12px">启用临期优先</span>
+                </label>
+                <label class="switch" style="margin-top:8px">
+                  <input id="setExpiringIncludeResetToggle" type="checkbox" onchange="toggleExpiringIncludeReset(this)">
+                  <span class="switch-track"></span>
+                  <span style="font-size:12px">每月重置的包也计入临期优先</span>
+                </label>
+                <div style="font-size:12px;color:var(--dim);margin-top:4px">
+                  默认关闭。开启后，免费套餐 / 体验版这类「长期有效但按计费周期每月重置」的积分包，也会按周期结束时间参与临期优先。
+                </div>
+                <div class="set-flex" style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+                  <span style="font-size:12px;color:var(--dim)">积分数据刷新间隔（小时）</span>
+                  <input id="setCreditsRefreshHours" type="number" min="0" step="1" value="12"
+                         style="width:90px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+                  <button class="sec" onclick="saveCreditsRefreshHours(this)">保存</button>
+                </div>
+              </td>
+              <td data-label="全局默认"><input id="limitGlobalExpiringWindow" class="limit-input" type="number" min="0" step="1" value="7"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlExpiringWindow" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnExpiringWindow" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">模型价格估算 <em id="setPricingEnabledState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              按 OpenRouter 上同名模型的价格，把每条请求的 token 折算成人民币，供面板的「OpenRouter 价估算」列与「API 等价花费」卡片使用。OpenRouter 的模型级价取的是 top provider 的价，多 provider 模型通常接近最低档，因此这是参考价，不等于 WorkBuddy 官方价或结算价。<b>默认开启</b>；关闭后不再向 OpenRouter 取价，也不再折算任何金额，相关列、卡片与取价控件一并隐藏（只留这个开关）。<b>重新打开会补算关闭期间的请求</b>：那段请求按之后第一次取到的价折算并标 <code>*</code>，所以关掉再打开不会丢数。
+            </div>
+            <div id="pricingOffNote" style="display:none;font-size:12px;color:var(--dim);margin-top:4px">
+              价估算已关闭：不再取价、不再折算金额，价格列与「API 等价花费」卡片一并隐藏；重新打开后会补算关闭期间的请求。
+            </div>
+            <div id="pricingDetails">
+              <h3 style="margin:14px 0 0;font-size:14px">定价刷新 <em id="setPricingState"></em></h3>
+              <div style="font-size:12px;color:var(--dim);margin-top:4px">
+                网关每隔这段时间去 OpenRouter 取一次价：每个模型每份不同的价格存成一条<b>定价策略</b>（内容相同就复用同一条，不重复写），并声明「现在生效的是哪一条」。每条请求按它发生时生效的那一条计价，所以之后调价不会改写之前的数字；请求只记它引用的是哪条策略，不内嵌整份价格。取价时还没有价的模型，用之后第一次取到的价补算并标 <code>*</code>。没人引用、又已经不作数的策略会被清掉（每个模型至少留一条，刚取到的那批不动）。取价间隔以<b>分钟</b>计，默认 5 分钟；填 0 表示不自动刷新（仍可用「立即取价」手动取一次）。<span id="setPricingMeta"></span>
+              </div>
+              <div style="font-size:12px;color:var(--dim);margin-top:4px">
+                取价输入 = 内置目录 <b>∪</b> 网关实时目录里新增的模型，上游新上架的名字无需改代码就会进入下一轮取价；两次取价之间就被调用的新模型，第一笔请求即按内存里的目录<b>按需补价</b>。名字带渠道后缀（如 <code>-lkeap</code>）的模型默认按<b>变体后缀继承</b>向基准模型取价（要求唯一命中，命不中照旧显示未定价）；关掉开关即恢复「只有覆盖表与同名匹配才定价」。
+              </div>
+              <div id="setPricingCurrent"></div>
+              <div id="setPricingGaps"></div>
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label class="switch">
+              <input id="setPricingEnabled" type="checkbox" onchange="savePricingEnabled(this)">
+              <span class="switch-track"></span>
+              <span>启用价估算</span>
+            </label>
+            <div class="set-flex" id="pricingControls" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <div>
+              <div style="font-size:12px;color:var(--dim);margin-bottom:4px">刷新间隔（分钟）</div>
+              <input id="setPricingMinutes" type="number" min="0" step="1" value="5"
+                     style="width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            </div>
+            <button onclick="savePricingMinutes(this)">保存</button>
+            <button onclick="refreshPricingNow(this)">立即取价</button>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setPricingVariant" type="checkbox" style="width:16px;height:16px">
+              变体后缀继承
+            </label>
+            <button onclick="savePricingVariant(this)">保存</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">模型别名开关 <em id="setModelAliasesEnabledState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              控制「网关 → 模型清单 → 对外名称」那一列填的别名是否生效。开启后别名会出现在 <code style="font-family:var(--mono,monospace)">/models</code> 里，客户端用别名调用时网关按对应的模型 ID 转发；原模型名照常可以调用，别名只是多一个可用名。关闭时别名既不进模型清单、也不改写请求，原模型名不受任何影响。默认关闭。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setModelAliasesEnabled" type="checkbox" style="width:16px;height:16px">
+              启用别名
+            </label>
+            <button onclick="saveModelAliasesEnabled(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">启用 Anthropic Messages 接口 (Claude) <em id="setAnthropicMessagesState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              允许 Claude Code / Anthropic SDK 访问网关 /v1/messages。网关对内将其转换为 OpenAI Chat Completions 协议转发。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：转换层目前未保留 cache_control 语义，在长会话中可能因缓存命中率降低而导致积分消耗偏高。请知晓风险后再开启。默认关闭。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setAnthropicMessages" type="checkbox" style="width:16px;height:16px">
+              启用 Messages 接口
+            </label>
+            <button onclick="saveAnthropicMessages(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">思考等级挡位映射 <em id="setReasoningEffortMapState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              客户端传入的思考等级不在模型支持列表时，自动改写为该模型的默认档位，避免上游直接拒绝整个请求。档位来自上游模型目录；模型不允许关闭思考时，「关闭思考」也会改为默认档位。默认开启。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setReasoningEffortMap" type="checkbox" style="width:16px;height:16px">
+              启用映射
+            </label>
+            <button onclick="saveReasoningEffortMap(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">按 API Key 过滤模型列表 <em id="setFilterModelsByKeyState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              开启后，<code style="font-family:var(--mono,monospace)">/models</code> 只返回当前 Key 允许的模型，避免自动获取模型列表的客户端选到会被本地拒绝的模型。Key 未配置模型限制时仍返回全部。默认关闭。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setFilterModelsByKey" type="checkbox" style="width:16px;height:16px">
+              启用过滤
+            </label>
+            <button onclick="saveFilterModelsByKey(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">只列出可用模型 <em id="setModelsOnlyAvailableState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              开启后，<code style="font-family:var(--mono,monospace)">/models</code> 只返回当前账号池里至少有一个账号能服务的模型。国际版的 PRO ONLY 模型只有在池里存在付费账号时才列出；免费账号不会被派到这类模型上（上游会回 11158）。默认关闭，保持全量目录。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setModelsOnlyAvailable" type="checkbox" style="width:16px;height:16px">
+              只列可用
+            </label>
+            <button onclick="saveModelsOnlyAvailable(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="model">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">文本 / 媒体号池隔离 <em id="setPoolSeparationState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              默认关闭：所有账号都能服务文本与图片 / 视频；开启后才按号池标签限制派发。
+              福利与签到任务始终只由账号自己的「参与任务」开关决定，不受号池标签影响。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setPoolSeparation" type="checkbox" style="width:16px;height:16px">
+              启用号池隔离
+            </label>
+            <button onclick="savePoolSeparation(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="api">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">自动切换出站身份 <em id="setAutoSwitchState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              某账号在某模型上被上游限流（429）时，自动在 WB / VSC / CLI 之间换身分重试，每轮最多 4 次。三条身分走不同的配额通道，开启后 429 会少一些。默认关闭。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：切换后的身分会被保存，重启后继续沿用，不会自动回到 WB。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setAutoSwitch" type="checkbox" style="width:16px;height:16px">
+              启用自动切换
+            </label>
+            <div class="set-flex" style="display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px;flex-wrap:wrap">
+              允许切换的身份：
+              <label style="display:flex;align-items:center;gap:4px">
+                <input id="setAutoSwitchWB" type="checkbox" style="width:16px;height:16px">WB
+              </label>
+              <label style="display:flex;align-items:center;gap:4px">
+                <input id="setAutoSwitchVSC" type="checkbox" style="width:16px;height:16px">VSC
+              </label>
+              <label style="display:flex;align-items:center;gap:4px">
+                <input id="setAutoSwitchCLI" type="checkbox" style="width:16px;height:16px">CLI
+              </label>
+            </div>
+            <button onclick="saveAutoSwitchProduct(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="basic">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">数据用途声明 <em id="setPrivateDataState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              X-Private-Data 会随每次模型请求发送，声明这段对话是否允许参与模型优化。auto 保持三套出站身份各自的官方默认；true / false 无条件覆盖。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              这是对上游的数据用途声明，只影响 X-Private-Data 头，不改变请求内容。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <select id="setPrivateData" style="min-width:240px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+              <option value="auto">跟随官方默认 (auto)</option>
+              <option value="true">不参与模型优化 (true)</option>
+              <option value="false">允许参与模型优化 (false)</option>
+            </select>
+            <button onclick="savePrivateData(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="api">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">出站身份版本号 <em id="setIdentityVersionsState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              三套身份当前发出去的版本号。默认值来自抓包与官方包解包核对，只有默认值有对应的头族与请求体配套。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              修改版本号只改字符串，不会同步头族/请求体/ID 形态；与默认值不一致时可能触发上游校验，存在封号风险。修改需要输入面板密码。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <button class="sec mini" onclick="toggleIdentityVersionEditor()">修改版本号</button>
+          </div>
+        </div>
+        <div id="identityVersionSummary" style="font-size:12px;color:var(--dim);line-height:1.9"></div>
+        <div id="identityVersionEditor" style="display:none;margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
+            <label style="font-size:12px;color:var(--dim)">WorkBuddy 国际版
+              <input id="setIdentityVerDesktopIntl" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">WorkBuddy 国内版
+              <input id="setIdentityVerDesktopCn" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">桌面端内置 CLI
+              <input id="setIdentityVerDesktopCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">VSCode 扩展
+              <input id="setIdentityVerVscodeProduct" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">宿主 VSCode
+              <input id="setIdentityVerVscodeIde" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">CodeBuddy CLI
+              <input id="setIdentityVerCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">OpenAI Node SDK
+              <input id="setIdentityVerSdk" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <label style="font-size:12px;color:var(--dim)">Node 版本
+              <input id="setIdentityVerNode" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+            <label style="font-size:13px;color:var(--dim)">面板密码
+              <input id="setIdentityVersionPassword" type="password" autocomplete="off" disabled style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+            </label>
+            <button onclick="saveIdentityVersions(this)">保存版本号</button>
+            <span style="font-size:12px;color:var(--warn)">保存后立即生效；输入框留空表示恢复默认</span>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="api">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">设备 Token 文件 <em id="setDeviceTokenState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              国内版桌面身份会随请求发送 X-Device-Token。这里只配置文件路径；面板只显示脱敏后的来源、长度与加载状态，token 本体不会返回浏览器。留空表示不读取文件。
+            </div>
+            <div id="setDeviceTokenMeta" style="font-size:12px;color:var(--dim);margin-top:4px"></div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim);flex:1;min-width:280px">
+              Token 文件路径
+              <input id="setDeviceTokenFile" type="text" placeholder="例如 /etc/workbuddy/device-token"
+                     style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--fg);font:inherit">
+            </label>
+            <button onclick="saveDeviceTokenFile(this)">保存路径</button>
+            <button class="sec" onclick="reloadDeviceToken(this)">重新加载</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="api">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">桌面 chat 兼容头 <em id="setDesktopChatCompatState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              开启后桌面 chat 使用 SDK 兼容请求头，并在当前用户消息中补充会话字段。默认关闭。环境变量 WB_DESKTOP_CHAT_COMPAT 设置后会覆盖这里的值。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setDesktopChatCompat" type="checkbox" style="width:16px;height:16px">
+              启用桌面 chat 兼容头
+            </label>
+            <button onclick="saveDesktopChatCompat(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="automation">
+        <h2>国内版加油站签到</h2>
+        <p class="set-desc">每个账号在上一个完成后随机等一段时间再签到，第一个账号也会延时。</p>
+        <form onsubmit="saveBuddyCheckinSchedule(event)">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px">
+            <label class="field"><span class="field-label">签到时间（网关本地时间）</span>
+              <input type="text" id="buddyCheckinTimes" class="mono" placeholder="09:00, 21:00" maxlength="200" aria-describedby="buddyCheckinTimeHint">
+            </label>
+            <label class="field"><span class="field-label">最短延时（秒）</span><input type="number" id="buddyCheckinMin" min="1" max="300" step="1" required></label>
+            <label class="field"><span class="field-label">最长延时（秒）</span><input type="number" id="buddyCheckinMax" min="1" max="300" step="1" required></label>
+          </div>
+          <p id="buddyCheckinTimeHint" class="set-desc">多个时间用逗号分隔，留空沿用整点排程。</p>
+          <div class="sec-tools">
+            <button type="submit" id="btnSaveBuddyCheckinSchedule" class="primary" disabled>保存签到排程</button>
+            <span class="set-desc"><span>实际生效时间</span> <b id="buddyCheckinEffective" class="mono">—</b></span>
+          </div>
+        </form>
+      </section>
+
+      <section data-settings-section="automation">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">国际版每日活跃打卡 <em id="setDailyChatWebState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              一次打卡 = 一个预算 + 一个候选模型序列：按顺序换模型重试，预算用完必给结论。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px" title="关闭后调度器不再自动打卡（定时、启动补跑、立即巡检保活都跳过）；账号上的手动打卡不受影响">
+              <input id="setDailyActivity" type="checkbox" checked style="width:16px;height:16px">
+              定时自动打卡
+              <em id="setDailyActivityState" style="font-style:normal;font-size:12px;color:var(--dim)"></em>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setDailyChatWeb" type="checkbox" style="width:16px;height:16px">
+              走网页通道
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setDailyChatActivityFallback" type="checkbox" style="width:16px;height:16px">
+              证书失败改走活跃上报
+              <em id="setDailyChatActivityFallbackState" style="font-style:normal;font-size:12px;color:var(--dim)"></em>
+            </label>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--line);padding-top:12px">
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px">① 时段</strong>
+            <span id="setDailyChatTimesState" style="font-size:12px;color:var(--dim)"></span>
+            <input id="setDailyChatTimeInput" type="time" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">
+            <button class="sec mini" onclick="addDailyChatTime()">添加时间</button>
+            <button class="sec mini" onclick="resetDailyChatTimes()">恢复随机</button>
+          </div>
+          <div class="set-flex" id="setDailyChatTimesList" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            留空 = 每天随机两个时间、间隔 12 小时（分钟避开整点，绕开上游 14220 的批处理窗口）。今日生效：
+            <span id="setDailyChatEffective" style="color:var(--accent2)">-</span>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px">② 候选模型</strong>
+            <span id="setDailyChatModelsState" style="font-size:12px;color:var(--dim)"></span>
+            <button class="sec mini" onclick="toggleDailyChatModelPicker()">选择模型</button>
+            <button class="sec mini" onclick="resetDailyChatModels()">恢复自动</button>
+          </div>
+          <div class="set-flex" id="setDailyChatModelList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
+          <div id="setDailyChatModelPicker" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:6px">
+            <div class="set-flex" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+              <input id="setDailyChatModelSearch" placeholder="搜索模型" oninput="filterDailyChatModelPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <button class="sec mini" onclick="setDailyChatModelAll(true)">全选</button>
+              <button class="sec mini" onclick="setDailyChatModelAll(false)">全不选</button>
+            </div>
+            <div id="setDailyChatModelPickList" style="max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 8px"></div>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            按顺序试：第一个是首选，失败换下一个；留空 = 自动（按任务页「优先 DeepSeek Flash」设置决定是否先试 Flash，再使用当前渠道免费模型）。
+            建会话失败（14220）与模型无关，多加候选只是多打几次。
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px">③ 预算</strong>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              单账号
+              <input id="setDailyChatBudget" type="number" min="0" step="30" style="width:90px">
+              秒
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              单轮最长
+              <input id="setDailyChatTurnTimeout" type="number" min="30" step="10" style="width:90px">
+              秒
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              并发
+              <input id="setDailyChatWebConcurrency" type="number" min="1" step="1" style="width:70px">
+              个账号
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              建会话退避
+              <input id="setDailyChatWebRetryBackoff" type="number" min="0" step="1" style="width:70px">
+              秒
+            </label>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            每轮最多等「单轮最长」与「剩余预算」里较小的那个，建会话退避也从预算里扣：预算用完这一轮必出结论（成功 / 失败 / 超时）。
+            单账号填 0 = 不限制。
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+            <label class="switch">
+              <input id="setDailyChatStartupCatchup" type="checkbox">
+              <span class="switch-track"></span>
+              <span>启动补跑</span>
+            </label>
+            <span id="setDailyChatStartupCatchupState" style="font-size:12px;color:var(--dim)"></span>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            进程重启后如果当天还有账号没活跃，立刻补跑一次；旧行为是等到下一个时段，最多再等 12 小时。
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+            <label class="switch">
+              <input id="setDailyChatRandomPrompt" type="checkbox" onchange="saveDailyChatRandomPrompt()">
+              <span class="switch-track"></span>
+              <span>随机提示词</span>
+            </label>
+            <span id="setDailyChatRandomPromptState" style="font-size:12px;color:var(--dim)"></span>
+            <button class="sec mini" onclick="openPromptPicker()">选择提示词</button>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            开启后每次网页活跃从勾选的提示词里随机抽一条；一条都不勾时使用全部内置 300 条。关闭时仍旧只发 Hi。
+          </div>
+        </div>
+
+        <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px">
+          <button class="primary" onclick="saveDailyChatModule(this)">保存本模块</button>
+          <button class="sec" onclick="resetDailyChatModule(this)">恢复推荐值</button>
+          <span id="setDailyChatSaveState" style="font-size:12px;color:var(--dim)"></span>
+        </div>
+        <div id="promptPickerMask" class="modal-mask" style="display:none">
+          <div class="modal" role="dialog" aria-modal="true" style="width:min(760px,100%)">
+            <div class="modal-hd"><h2>选择网页活跃提示词</h2><button class="modal-x" aria-label="关闭" onclick="closePromptPicker()">×</button></div>
+            <div class="modal-bd">
+              <div style="font-size:12px;color:var(--dim);line-height:1.7;margin-bottom:10px">
+                勾选的提示词参与随机抽取；一条都不勾 = 使用全部内置 300 条。内置池只含不需要联网、不容易引出长答案的小问题。
+              </div>
+              <div class="set-flex" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <input id="promptPickerSearch" placeholder="搜索提示词" oninput="filterPromptPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+                <button class="sec mini" onclick="setPromptPickerAll(true)">全选</button>
+                <button class="sec mini" onclick="setPromptPickerAll(false)">全不选</button>
+              </div>
+              <div id="promptPickerList" style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 10px"></div>
+              <div style="margin-top:10px">
+                <div style="font-size:12px;color:var(--dim);margin-bottom:4px">添加自定义提示词（一行一条）</div>
+                <textarea id="promptPickerCustom" rows="3" placeholder="每行一条提示词" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg);resize:vertical"></textarea>
+                <div class="set-flex" style="display:flex;justify-content:flex-end;margin-top:6px"><button class="sec mini" onclick="addPromptPickerCustom()">加入列表</button></div>
+              </div>
+            </div>
+            <div class="modal-ft">
+              <button class="sec" onclick="closePromptPicker()">取消</button>
+              <button onclick="savePromptPicker(this)">保存</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="automation">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">全局提示词 <em id="setGlobalPromptState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              给所有 <code style="font-family:var(--mono,monospace)">/v1</code> 对话注入一段网关自己的系统提示词。「追加」保留客户端提示词并插在开头，「替换」删掉客户端 system/developer 后只留这一条。留空时「追加/替换」使用内置默认提示词。默认「透传」，不改写任何客户端内容。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <select id="setGlobalPromptMode" style="min-width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+              <option value="passthrough">透传（不改写）</option>
+              <option value="append">追加到 system</option>
+              <option value="custom">替换 system</option>
+            </select>
+            <button onclick="saveGlobalPrompt(this)">保存</button>
+          </div>
+        </div>
+        <textarea id="setGlobalPromptText" rows="6" placeholder="留空使用内置默认提示词；写入后即时生效，不需要重启" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;color:var(--fg);resize:vertical"></textarea>
+        <div style="font-size:12px;color:var(--dim);margin-top:6px">
+          只作用于对外对话；网页活跃、保活与签到等网关内部请求不注入。内容上限 64 KiB。
+        </div>
+      </section>
+
+      <section data-settings-section="automation">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">本地网络工具 <em id="setLocalWebToolsState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              部分客户端（如 Codex App）会宣告 web_search / web_fetch 这类服务端工具，而上游没有对应的执行器：声明送上去，模型看到工具却没有执行器，客户端最后只拿到一句 unsupported call。开启后由本网关代跑——把声明换成自己的同名函数，在本地执行（搜索按 DuckDuckGo → Bing → Wikipedia → Stack Overflow → Google News 的顺序自动轮换，抓页面抓这个 URL）再把结果喂回模型。默认关闭，关闭时声明原样透传，客户端自己声明的搜索工具照常拿到调用。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：开启后网关会主动出网抓取模型给出的 URL（字面私网地址与解析进内网的域名都会被挡），且每轮代跑都会多跑一次上游、多消耗该账号的额度；某个搜寻引擎被限流时会自动轮换到下一家，全部不可用才把明确错误交给模型。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setLocalWebTools" type="checkbox" style="width:16px;height:16px">
+              由网关代跑
+            </label>
+            <button onclick="saveLocalWebTools(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="automation">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">网页工具网关 <em id="setWebGatewayState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              三个能力端点：搜索、抓取、搜索+抓取；同时把搜索与抓取作为模型暴露（wb-search / wb-fetch / wb-search-fetch）。
+              搜索后端可在「WorkBuddy 元宝」与「本地引擎」之间多选，抓取后端同理；元宝走账号池，可指定全池轮换或只用一个区域。
+              默认关闭，关闭时行为与之前完全一致。
+            </div>
+          </div>
+        </div>
+        <div class="set-flex" style="display:flex;flex-direction:column;gap:10px;font-size:13px">
+          <label style="display:flex;align-items:center;gap:8px">
+            <input id="setWebGateway" type="checkbox" style="width:16px;height:16px" onchange="saveWebGateway()">
+            启用网页工具网关
+          </label>
+          <div class="set-flex" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <span style="color:var(--dim)">协议内注入</span>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setInjectAnthropic" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              Anthropic Messages
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setInjectResponses" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              OpenAI Responses
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setInjectGemini" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              Gemini
+            </label>
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span style="color:var(--dim)">搜索执行方式</span>
+            <select id="setWebSearchMode" onchange="saveWebGateway()" style="min-width:220px">
+              <option value="multi">由模型决定（多轮，原生）</option>
+              <option value="pre">网关预检索（一次性）</option>
+            </select>
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <span style="color:var(--dim)">搜索后端</span>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setSearchWorkbuddy" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              WorkBuddy 元宝
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setSearchLocal" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              本地引擎
+            </label>
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+            <span style="color:var(--dim)">抓取后端</span>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setFetchWorkbuddy" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              WorkBuddy
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input id="setFetchLocal" type="checkbox" style="width:15px;height:15px" onchange="saveWebGateway()">
+              本机 HTTP
+            </label>
+          </div>
+          <div class="set-flex" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span style="color:var(--dim)">元宝账号池</span>
+            <select id="setWorkbuddyRealm" onchange="saveWebGateway()" style="min-width:180px">
+              <option value="all">全池随机轮换</option>
+              <option value="cn">仅国内版</option>
+              <option value="intl">仅国际版</option>
+            </select>
+            <span style="color:var(--dim);font-size:12px">国内版 copilot.tencent.com · 国际版 www.workbuddy.ai</span>
+          </div>
+          <div class="set-flex" style="display:flex;flex-direction:column;gap:6px">
+            <div class="set-flex" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <span style="color:var(--dim)">指定账号</span>
+              <a href="#" onclick="toggleAllWebAccounts(true);return false" style="font-size:12px">全选</a>
+              <a href="#" onclick="toggleAllWebAccounts(false);return false" style="font-size:12px">全不选</a>
+              <span style="color:var(--dim);font-size:12px">全部勾选 = 不限（走整个池）</span>
+            </div>
+            <div class="set-flex" id="wbAccountList" style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:12px;color:var(--dim)">加载账号…</div>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="automation">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">剩余用量优先调度 <em id="setRemainingPriorityState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              按「剩余用量估算」优先调度：某 (账号 × 模型) 的估计剩余越接近耗尽，分到的请求越多——先把快用完的额度用掉，等它到点重置。剩余不到 30% 开始加权、5% 以内权重最高；没有预算样本、或剩余为 0 / 冷却中的组合不参与。默认关闭。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：估算由撞线样本反推的预算与本地用量得出，本身有误差；开启后接近耗尽的账号会明显多接流量，也可能更早撞到上游限额（撞线后该模型停用到上游给出的恢复时刻）。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setRemainingPriority" type="checkbox" style="width:16px;height:16px">
+              启用优先调度
+            </label>
+            <button onclick="saveRemainingPriority(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="api">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">跨出口回退（国际版 → 国内版） <em id="setRealmFallbackState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              国际版出口把某个模型限流、当日额度用满、或整池都在冷却时，允许改用同名的国内版出口再试一次。默认关闭——两个出口是两套上游、两套额度、两套积分口径，混用会让「这个 Key 只花国际额度」的部署失去保证。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              只对两个出口都提供的模型生效（gpt-* / gemini-* 等国际版独占模型不回退）；方向是单向的，国内版永远不会回退到国际版。出口被显式指定的请求（Key 绑定了出口，或客户端带了 X-Realm / ?realm=）不受影响。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setRealmFallback" type="checkbox" style="width:16px;height:16px">
+              启用跨出口回退
+            </label>
+            <button onclick="saveRealmFallback(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">模型额度窗口探针 <em id="setWindowProbeState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              上游的免费额度窗口按「首次请求」起算：某账号在某模型上被限流（429）后，上游会给出一个重置时刻。开启后，网关会在该时刻到点主动补一个最小请求，把新一轮窗口的计时起点钉在重置那一刻——否则要等到下一次真实请求窗口才开始计时，额度白白空转。默认开启。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：探针会真的发一次对话请求，消耗该账号极少量额度（约一条 "Hi"）。到点后若上游仍未放开，最多重试 20 次（每 15 秒一次）后放弃，等下一次 429 重新登记。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setWindowProbe" type="checkbox" style="width:16px;height:16px">
+              到点自动请求
+            </label>
+            <button onclick="saveWindowProbe(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">出口级瞬时失败退避 <em id="setEgressBackoffState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              传输类失败与 502/503/504 改记在「出口」而不是账号上：同一个出口的账号共用一个计数器，退避是秒级（1 秒起、翻倍、封顶 15 秒、带抖动），任一次成功即清零；账号级熔断（30 分钟起、翻倍到 6 小时）不再被一次链路抖动触发。500 与 401/403/429 仍走原路径。默认关闭。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setEgressBackoff" type="checkbox" style="width:16px;height:16px">
+              启用出口级退避
+            </label>
+            <button onclick="saveEgressBackoff(this)">保存</button>
+          </div>
+        </div>
+      </section>
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">风控连坐暂停保护 <em id="setRestrictionHoldState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              当上游检测到异常行为（403 / code 11140）时，为防同一设备或 IP 下其他账号连坐封禁，网关自动对该区域暂停派发。默认 1800 秒（30 分钟），填 0 可彻底关闭该熔断。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)">
+              暂停时长（秒，0 为关闭）
+              <input id="setRestrictionHoldSeconds" type="number" min="0" max="604800" step="1" style="width:130px" placeholder="1800">
+            </label>
+            <button onclick="saveRestrictionHold(this)">保存时长</button>
+            <button class="btn-warn" onclick="resetRestrictionHold(this)" title="立即清除正在生效的暂停倒计时">立即解除暂停</button>
+          </div>
+        </div>
+        <div id="restrictionHoldAlert" style="display:none;padding:10px 14px;background:var(--card-bg, #1e1e24);border:1px solid var(--accent, #e5a00d);border-radius:6px;font-size:13px;color:var(--accent, #e5a00d);margin-top:8px">
+          ⚠️ <span id="restrictionHoldDetails">当前处于风控连坐暂停中</span>。若需立即继续请求，可点击上方「立即解除暂停」。
+        </div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">模型额度定时主动查询 <em id="setQuotaScanState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              勾选要留意的模型后，网关每 6 小时为每个「账号 + 模型」发一个最小请求，主动确认这条配额线是否已经被打满：打到 429 就立即记该模型的冷却，并把上游给的重置时刻交给上面的「模型额度窗口探针」到点处理；请求通了就说明这条线还没到限额。窗口探针管的是「已经限额之后」，这里管的是「还没限额时先知道」。默认不勾选，勾选后才会定时查询。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              注意：每次查询都会真的发一次对话请求，消耗该账号极少量额度；本地一旦有了该「账号 + 模型」的 429 记录，就停止定时查询（改由上面的探针负责），窗口记录消失后自动恢复轮询。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <button onclick="saveQuotaScanModels(this)">保存勾选</button>
+            <button class="sec" onclick="runQuotaScan(this)">立即查询</button>
+          </div>
+        </div>
+        <div class="set-flex" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="sec mini" onclick="toggleAllQuotaScanModels(true)">全选</button>
+          <button class="sec mini" onclick="toggleAllQuotaScanModels(false)">清空</button>
+          <span id="quotaScanHint" style="font-size:12px;color:var(--dim)"></span>
+        </div>
+        <div class="set-flex" id="quotaScanModels" style="display:flex;flex-wrap:wrap;gap:6px 14px;max-height:220px;overflow:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px"></div>
+        <div id="quotaScanState" style="margin-top:12px"></div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">用量聚合保留窗口 <em id="setUsageKeepState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              用量看板把请求日志按「日桶 + 日桶里的小时子表」预先聚合、落盘成 checkpoint，重启后只读新增的字节。
+              保留窗口决定这些预聚合能覆盖多久：窗口内的自定义区间直接从桶求和（毫秒级），超出的部分退回整段扫日志（结果一样，只是慢）。
+            </div>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              这是「空间换时间」：调大 = checkpoint 变大、写盘更频繁（路由器上 flash 写入慢且费寿命），换更宽的区间走快路径。默认小时层 48 小时、日桶 32 天。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              小时层
+              <input id="setUsageHourKeep" type="number" min="1" step="1" style="width:90px">
+              小时
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              日桶
+              <input id="setUsageDayKeep" type="number" min="1" step="1" style="width:90px">
+              天
+            </label>
+            <button onclick="saveUsageKeep(this)">保存</button>
+          </div>
+        </div>
+      </section>
+      <section data-settings-section="stability">
+        <h2>单请求体上限</h2>
+        <div style="font-size:12px;color:var(--dim);margin:8px 0">超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。</div>
+        <input id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px"> MB
+        <button onclick="saveMaxPayload(this)">保存</button>
+      </section>
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              单次尝试等上游返回响应头的上限（秒）。拿到响应头之前网关不会向客户端发出任何字节，所以这个值就是客户端要空等的时长：设得比客户端的首字节预算还大时，客户端会先断开（表现为 499 / 首字节迟迟不返回），而网关仍会按这个上限继续换账号重试。默认 120。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              调小的代价：上游偶尔确实算得慢的正常请求会被提前判失败、换账号重试，多消耗一次额度。建议不高于客户端的首字节预算。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setHeaderTimeout" type="number" min="1" step="1" style="width:90px">
+              秒
+            </label>
+            <button onclick="saveHeaderTimeout(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">账号级并发上限 <em id="setAccountConcurrentState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              一个上游账号同时最多接几个请求。0 = 不限（默认，跟没这个功能一样）；1 = 一个账号同时只接一个；N = 一个账号最多同时接 N 个。
+            </div>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              整个池子能同时接多少 = 账号数 × N（本机 24 个账号：1 → 24 个，3 → 72 个，10 → 240 个）。超出这个数的请求不排队，直接回「每个账号都在忙」，客户端自己重试。
+            </div>
+            <div style="font-size:12px;color:var(--warn);margin-top:4px">
+              它只防「同一瞬间两个请求压到同一个账号上」（上游按账号+分钟计 token，压一起会回 429、账号被停放）。它治不了「两个开场白相同的会话每轮互换账号」——那种情况每轮都丢缓存，要靠下面的「更稳的会话粘滞键」。
+            </div>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              1 和 2–10 的实际区别：只有 1 能保证两个同开场白的会话不会同时撞进同一个号；2 以上只是把总容量放大，两个会话又能同时进同一个号（该撞还是撞）；10 在 24 个账号下基本等于「不限」，除非真的同时有 240 个以上请求。日常两三个会话用不到它，保持 0 即可。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setAccountConcurrent" type="number" min="0" max="10" step="1" style="width:90px">
+              个 / 账号
+            </label>
+            <button onclick="saveAccountConcurrent(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="stability">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">更稳的会话粘滞键 <span class="help-mark" role="button" tabindex="0" aria-label="功能说明" onclick="toggleHelpDetail('affinityStableKeyHelp', event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHelpDetail('affinityStableKeyHelp', event);}">!</span> <em id="setAffinityStableKeyState"></em></h2>
+            <div class="help-detail" id="affinityStableKeyHelp" hidden>
+              会话粘滞（同一段对话每轮回到同一个账号）默认把「system 提示 + 首条提问 + 首条 assistant 回复」算进会话键。两个开场白相同的会话从第 2 轮起会各走各的账号，避免共享绑定槽后互相覆盖、轮流换账号，导致缓存每轮归零。可关闭此开关恢复旧的两条消息会话键。
+              <br><br>
+              代价：前缀真的完全相同的会话仍会共用一个账号（那本来就是最优的缓存共享）；开启后前两条消息的哈希变成前三条，正在进行的对话会一次性重新绑定账号（那一轮缓存掉一次）。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setAffinityStableKey" type="checkbox" style="width:16px;height:16px">
+              启用更稳的会话键
+            </label>
+            <button onclick="saveAffinityStableKey(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="system">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">日志落库 <em id="setLogDbState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              默认关闭：日志只留在内存（最新 2000 条，重启即失），与上游一致。开启后每条日志追加写入
+              <span class="mono">usage/logs.sqlite3</span>，重启、崩溃后仍能回看，方便事后 debug。
+              三条保留上限各自独立，留空表示该维度不限制；天数默认 7 天。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setLogDbEnabled" type="checkbox" style="width:16px;height:16px">
+              启用日志落库
+            </label>
+            <button onclick="saveLogDb(this)">保存</button>
+          </div>
+        </div>
+        <div class="set-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div style="flex:1;min-width:150px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留条数（留空 = 不限）</div>
+            <input id="setLogDbMaxRows" type="number" min="1" placeholder="不限"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+          <div style="flex:1;min-width:150px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留天数（留空 = 不限）</div>
+            <input id="setLogDbMaxDays" type="number" min="1" placeholder="7"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+          <div style="flex:1;min-width:150px">
+            <div style="font-size:12px;color:var(--dim);margin-bottom:4px">日志库大小上限 MB（留空 = 不限）</div>
+            <input id="setLogDbMaxMB" type="number" min="1" placeholder="不限"
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="system">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">统计时区 <em id="setTzState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              默认关闭：全部时间按服务器所在时区显示与分桶，与上游一致。勾选后统一按北京时间（固定 UTC+8）：
+              日志时间戳、请求记录、撞线 / 重置时刻、今日活动、用量日 / 小时分桶、签到日期、额度重置日、导出文件名。
+              落盘仍存 epoch，切换只影响展示与日历日的计算。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              <input id="setStatsTzBeijing" type="checkbox" style="width:16px;height:16px">
+              按北京时间统计
+            </label>
+            <button onclick="saveStatsTz(this)">保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="system">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">更新 <em id="setUpdateState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              网关检查自有 GitHub Release。发现稳定版后可手动安装；安装会短暂重启网关，账号与用量数据会保留。
+            </div>
+          </div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <button id="setUpdateCheckBtn" onclick="checkUpdateNow(this)">立即检查更新</button>
+            <button id="setUpdateInstallBtn" class="sec" onclick="installUpdateNow(this)" disabled>安装更新</button>
+          </div>
+        </div>
+        <table>
+          <tbody>
+            <tr><td>当前版本</td><td class="mono" id="setUpdateCurrent">-</td></tr>
+            <tr><td>最新版本</td><td class="mono" id="setUpdateLatest">-</td></tr>
+            <tr><td>上次检查</td><td class="mono" id="setUpdateLastCheck">-</td></tr>
+            <tr><td>安装状态</td><td id="setUpdateInstallStatus">尚未开始</td></tr>
+          </tbody>
+        </table>
+        <div id="setUpdateError" style="font-size:12px;color:var(--warn);margin-top:8px"></div>
+        <div id="setUpdateInstallHint" style="font-size:12px;color:var(--dim);margin-top:8px" aria-live="polite"></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:14px">
+          <input id="setUpdateCheckEnabled" type="checkbox" style="width:16px;height:16px">
+          每天自动检查更新
+        </label>
+        <div style="font-size:12px;color:var(--dim);margin-top:4px">
+          默认关闭。开启后最多每 24 小时自动检查一次；安装仍需手动点击。
+        </div>
+        <div style="margin-top:10px">
+          <button onclick="saveUpdateCheckEnabled(this)">保存</button>
+        </div>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">检查更新使用的出口</div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="setUpdateProxySlot"
+                    style="min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+              <option value="">直连（不使用代理槽）</option>
+              <option value="__system__">根据系统代理（环境变量 / 系统设置）</option>
+            </select>
+            <button onclick="saveUpdateProxySlot(this)">保存</button>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            仅影响 GitHub 更新检查，不会改变账号请求或媒体请求的出口。代理槽停用或删除后自动回退直连。
+          </div>
+        </div>
+        <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">
+          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">保留历史版本备份</div>
+          <div class="set-flex" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="setKeepBackups"
+                    style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+              <option value="0">不保留（无法回退）</option>
+              <option value="1">1 份</option>
+              <option value="2">2 份</option>
+              <option value="3">3 份</option>
+            </select>
+            <button onclick="saveKeepBackups(this)">保存</button>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">
+            每次更新成功后把旧版本的程序文件留在 updates/ 下，回退用它恢复，不会下载旧安装包。0 = 与旧版本行为一致（不留备份，回退不可用）；1 = 只能回退一步；每份约 5 MB。
+          </div>
+        </div>
+      </section>
+
+      <section data-settings-section="system">
+        <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+          <div>
+            <h2 style="margin:0">版本回退 <em id="setRollbackState"></em></h2>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px">
+              回退用更新时留在本机的备份恢复旧版本，不下载安装包；回退会重启网关，账号与用量数据会保留。
+            </div>
+          </div>
+          <div>
+            <button class="sec" onclick="loadUpdateBackups(true)">刷新备份列表</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>备份版本</th><th>备份时间</th><th>文件数</th><th>完整性</th><th>操作</th></tr>
+          </thead>
+          <tbody id="setRollbackRows">
+            <tr><td colspan="5" style="color:var(--dim)">正在读取备份…</td></tr>
+          </tbody>
+        </table>
+        <div id="setRollbackHint" style="font-size:12px;color:var(--dim);margin-top:8px"></div>
+      </section>
+
+      <section data-settings-section="system">
+        <h2>运行信息</h2>
+      <table>
+        <tbody>
+          <tr><td>项目</td><td class="mono" id="setProject">WorkBuddy</td></tr>
+          <tr><td>当前版本</td><td class="mono" id="setVersion">-</td></tr>
+          <tr><td>更新源</td><td class="mono" id="setUpdateRepo">-</td></tr>
+          <tr><td>账号存储目录</td><td class="mono" id="setAccountsDir">-</td></tr>
+          <tr><td>用量日志目录</td><td class="mono" id="setUsageDir">-</td></tr>
+          <tr><td>设置文件</td><td class="mono" id="setFile">-</td></tr>
+        </tbody>
+      </table>
+      <div class="set-flex" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="sec" onclick="loadSettings(true)">刷新</button>
+        <button class="sec" onclick="panelLogout()">退出面板登录</button>
+      </div>
+    </section>
+    </div><!-- /settings-content -->
+    </div><!-- /settings-workspace -->
+  </div>
+
+

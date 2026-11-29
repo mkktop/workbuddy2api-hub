@@ -1,0 +1,62 @@
+  <div id="pageApi" class="main-page api-access-page">
+    <div class="api-page-tabs" role="tablist" aria-label="API 接入模块">
+      <button type="button" class="api-page-tab active" id="apiKeyTab" role="tab" aria-selected="true" onclick="selectExternalApiPanel('keys', this)">账号管理 Key</button>
+      <button type="button" class="api-page-tab" id="apiDocsTab" role="tab" aria-selected="false" onclick="selectExternalApiPanel('docs', this)">账号接口文档</button>
+    </div>
+
+    <div id="apiPaneKeys" class="api-pane">
+      <section>
+        <div class="api-section-head">
+          <div>
+            <h3>账号管理 Key</h3>
+            <p>账号管理 Key 用于账号授权和读取。通过 realm 指定要操作的 WorkBuddy 国内版或国际版。</p>
+          </div>
+          <button type="button" class="primary" onclick="toggleExternalApiKeyForm()">+ 新建 API Key</button>
+        </div>
+        <div id="externalApiKeyForm" class="api-key-create" hidden>
+          <label>名称
+            <input id="externalApiKeyName" type="text" placeholder="例如：自动化服务" maxlength="64">
+          </label>
+          <div class="api-scope-checks">
+            <label><input id="externalScopeAuth" type="checkbox" checked> account:auth</label>
+            <label><input id="externalScopeRead" type="checkbox" checked> account:read</label>
+          </div>
+          <button type="button" class="primary" onclick="createExternalApiKey(this)">生成 Key</button>
+          <button type="button" class="sec" onclick="toggleExternalApiKeyForm(false)">取消</button>
+        </div>
+        <div id="externalApiSecretReveal" class="api-secret-reveal" hidden></div>
+        <div id="externalApiKeys"><div class="empty">正在读取外部 API Key…</div></div>
+      </section>
+
+      <section>
+        <div class="api-section-head">
+          <div>
+            <h3>调用记录</h3>
+            <p>记录外部 API 的请求时间、接口、调用方和结果；密钥值不会写入记录，超量时自动保留最近 5000 条。</p>
+          </div>
+          <button type="button" class="sec mini" onclick="loadExternalApiRecords()">刷新</button>
+        </div>
+        <div id="externalApiRecords"><div class="empty">正在读取调用记录…</div></div>
+      </section>
+    </div>
+
+    <div id="apiPaneDocs" class="api-pane" hidden>
+      <div class="api-doc-layout">
+        <aside class="api-doc-list" id="apiDocList">
+          <div class="api-doc-list-title">接口列表</div>
+          <button type="button" class="api-doc-item active" data-doc="authorize" onclick="selectExternalApiDoc('authorize', this)">
+            <span class="api-doc-method" data-method="POST">POST</span><span class="api-doc-path">/v1/accounts/authorize</span>
+          </button>
+          <button type="button" class="api-doc-item" data-doc="authorize-status" onclick="selectExternalApiDoc('authorize-status', this)">
+            <span class="api-doc-method">GET</span><span class="api-doc-path">/v1/accounts/authorize/{request_id}</span>
+          </button>
+          <button type="button" class="api-doc-item" data-doc="accounts" onclick="selectExternalApiDoc('accounts', this)">
+            <span class="api-doc-method">GET</span><span class="api-doc-path">/v1/accounts?realm=intl</span>
+          </button>
+        </aside>
+        <section class="api-doc-detail" id="apiDocDetail"></section>
+      </div>
+    </div>
+  </div>
+
+

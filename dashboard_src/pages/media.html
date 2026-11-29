@@ -1,0 +1,62 @@
+  <div id="pageMedia" class="main-page">
+
+    <section id="mediaModelsSection">
+      <div class="sec-head">
+        <div>
+          <h2>可用媒体模型 <em id="mediaModelsState"></em></h2>
+          <div class="sec-desc">该区目录里带媒体标签的模型，以及各自的时长与分辨率约束。只读，不发上游。</div>
+        </div>
+        <div class="sec-tools"><button class="sec mini" onclick="loadMediaModels(true)">重新读取</button></div>
+      </div>
+      <div id="mediaModelsList" class="table-wrap"></div>
+    </section>
+
+    <section id="mediaTasksSection">
+      <div class="sec-head">
+        <div>
+          <h2>最近任务 <em id="mediaTasksState"></em></h2>
+          <div class="sec-desc">生视频是异步任务：提交后在这里看进度、失败原因与产物。每个 API Key 只看得到自己提交的任务。</div>
+        </div>
+        <div class="sec-tools"><button class="sec mini" onclick="loadMediaTasks(true)">刷新</button></div>
+      </div>
+      <div id="mediaTasksList" class="table-wrap"></div>
+    </section>
+    <section>
+      <div class="sec-head">
+        <div>
+          <h2>媒体能力（生图 / 生视频） <em id="setMediaState">(始终开启)</em></h2>
+          <div class="sec-desc">
+          网关始终提供 <code>/v1/images/*</code> 与 <code>/v1/videos/*</code>。请求优先使用 API Key 绑定的出口；
+          未绑定时自动选择当前有可用媒体账号的出口。每张图约 5.71 积分、每条 5 秒视频约 57–129 积分，直接从账号积分扣。
+          </div>
+        </div>
+      </div>
+      <div id="mediaSettingsRow" class="media-form">
+        <div class="media-limits">
+        <label class="field"><span class="field-label">每分钟生图上限</span>
+          <input id="setMediaImageRate" type="number" min="1" max="60">
+        </label>
+        <label class="field"><span class="field-label">视频时长上限（秒）</span>
+          <input id="setMediaVideoSeconds" type="number" min="1" max="60">
+        </label>
+        <label class="field"><span class="field-label">生视频并发</span>
+          <input id="setMediaVideoConcurrency" type="number" min="1" max="8">
+        </label>
+        <label class="field"><span class="field-label">每 Key 每日积分上限</span>
+          <input id="setMediaDailyCredits" type="number" min="0" max="100000">
+        </label>
+        </div>
+        <div class="media-form-actions">
+          <label class="media-flag"><input id="setTtsEnabled" type="checkbox"> 语音合成 TTS</label>
+          <label class="media-flag"><input id="setAsrEnabled" type="checkbox"> 语音转写 ASR</label>
+          <button class="primary" onclick="saveMediaConfig(this)">保存</button>
+        </div>
+      </div>
+      <div class="form-help">
+        每 Key 每日积分上限填 0 表示不限。视频时长会与模型目录里的上限取小值。
+        生视频并发超过上限时新任务<b>先排队</b>（不提交上游、不扣积分），并行任务会尽量分到不同账号上。
+        语音合成 <code>/v1/audio/speech</code> 与语音转写 <code>/v1/audio/transcriptions</code> 默认关闭；开启后使用文本号池账号，并计入当前账号的积分消耗。
+      </div>
+    </section>
+  </div>
+

@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Built from dashboard_src by scripts/build_dashboard.py. -->
 <html lang="zh-CN" data-ui="next" data-skin="sanctum" data-ui-language="__WB_UI_LANGUAGE__">
 <head>
 <meta charset="utf-8">
@@ -394,18 +395,9 @@ body.pricing-off #kpiCostCard{display:none}
 /* 启用 / 停用 / 删除 三个按钮同属一个作用域，桌面上用 inline-flex 抱在一起，
    与其它按钮的间距保持一致。 */
 .tb-bulk-trio{display:inline-flex;gap:4px}
-/* 批量操作 + 号池工具这一坨在桌面端必须跟以前完全一样：display:contents 让两组
-   直接成为 .toolbar 的 flex 子项，分组胶囊与组间距都不变。移动端才变成一个可
-   折叠的整块（见 ≤640px 规则）。 */
-.tb-advanced{display:contents}
-@media (min-width:641px){
-  #accountToolbar{flex-wrap:nowrap;align-items:center;gap:3px;overflow-x:auto;padding-bottom:4px}
-  #accountToolbar .tb-group{flex-shrink:0;gap:2px;padding:2px}
-  #accountToolbar .tb-bulk-trio{gap:2px}
-  #accountToolbar button{flex-shrink:0;white-space:nowrap;font-size:10px;padding:6px 4px}
-}
-/* 折叠箭头按钮只在移动端出现，桌面端由 display:none 收掉。 */
-.tb-more-toggle{display:none}
+.tb-advanced{display:flex;flex-wrap:wrap;flex-basis:100%;gap:6px}
+.tb-advanced.is-collapsed{display:none}
+.tb-more-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 /* 收起时箭头朝下（可展开），展开后朝上（可收起）。 */
 .tb-more-chev{width:0;height:0;border-top:6px solid currentColor;
   border-left:5px solid transparent;border-right:5px solid transparent;
@@ -815,11 +807,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   /* 账号工具栏：打卡按钮（每日活跃/Buddy 加油站）与「添加」同一行并靠右，
      不再单独占一整行。 */
   #accountsBody .toolbar .tb-checkin{margin-left:auto;flex-shrink:0}
-  /* 批量操作在手机上默认收起：一次铺开太多按钮，账号列表被推到首屏之外。
-     箭头按钮跟「测试」同排（.tb-quick 保持一行），点开才展开批量操作组。
-     号池筛选不折叠，始终在工具栏里可直接用。 */
-  .tb-more-toggle{display:inline-flex;align-items:center;justify-content:center;
-    min-width:34px;padding:6px 10px}
+  .tb-more-toggle{padding:6px 10px}
   #accountsBody .toolbar .tb-advanced{display:flex;flex-direction:column;gap:6px;
     flex-basis:100%;width:100%;order:99}
   #accountsBody .toolbar .tb-advanced.is-collapsed{display:none}
@@ -1138,11 +1126,12 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 #pageAnalytics .hm-range{display:flex;gap:3px}
 #pageAnalytics .hm-range button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 #pageAnalytics .hm-range button{min-height:28px}
-#pageAnalytics .hm-view-dates{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;margin-bottom:3px}
+#pageAnalytics .hm-calendar-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+#pageAnalytics .hm-view-dates{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
 #pageAnalytics .hm-header{flex-wrap:wrap}
 #pageAnalytics .hm-header .spacer{min-width:0}
 #pageAnalytics .hm-empty{padding:12px 0;color:var(--dim);font-size:12px}
-#pageAnalytics .hm-wrap[hidden],#pageAnalytics .hm-foot[hidden],#pageAnalytics .hm-empty[hidden]{display:none}
+#pageAnalytics .hm-wrap[hidden],#pageAnalytics .hm-foot[hidden],#pageAnalytics .hm-empty[hidden],#pageAnalytics .hm-calendar-tools[hidden]{display:none}
 
 
 
@@ -2466,7 +2455,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '官方套餐': 'Official subscription',
     '智谱编程套餐': 'Zhipu Coding Plan',
     '智谱官方套餐模型清单': 'Zhipu Coding Plan model list',
-    '查看智谱套餐额度': 'View Zhipu plan quota',
+    '查看套餐额度': 'View plan quota',
     '使用智谱中国站个人或团队编程套餐的 API Key。': 'Use a personal or team GLM Coding Plan API key from Zhipu China.',
     '使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。': 'Use a DeepSeek platform API key. DeepSeek bills for API usage.',
     '按量计费': 'Usage-based billing',
@@ -3409,6 +3398,11 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '移入媒体池': 'Move to media pool',
     '移入文本池': 'Move to text pool',
     '今日活跃': 'Today active',
+    'Buddy 加油站': 'Buddy check-in',
+    '成长计划': 'Growth plan',
+    '已领': 'Claimed',
+    '已打卡': 'Checked in',
+    '无记录': 'No record',
     '今日活跃 · 无记录': 'Today active · no record',
     '今日活跃 · 已完成': 'Today active · done',
     '今日活跃 · 成功': 'Today active · succeeded',
@@ -3479,6 +3473,41 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '当前范围内最近消耗积分（credit > 0）的请求。': 'Requests in the current range that spent credits (credit > 0) most recently.',
     '个样本 · 成功率': 'samples · success rate',
     '后台调度器': 'Background scheduler',
+    '定时签到、活跃、保活和任务巡检。关闭自动执行后，仍可手动操作。': 'Schedules check-ins, activity, keep-alives and task checks. Manual actions are always available.',
+    '正在读取状态': 'Loading status',
+    '运行概况': 'Runtime overview',
+    '渠道范围': 'Channel scope',
+    '全部渠道': 'All channels',
+    '按渠道筛选运行详情': 'Filter runtime activity by channel',
+    '账号渠道': 'Account channel',
+    '批量操作': 'Batch actions',
+    '跳转到设置项': 'Jump to a setting',
+    '选择设置项': 'Select a setting',
+    '管理账号': 'Manage accounts',
+    '添加 CodeBuddy Key': 'Add CodeBuddy key',
+    '回到今天': 'Back to today',
+    '用量日志': 'Usage log',
+    '模型、账号、Key 名称或 ID': 'Model, account, key name or ID',
+    '搜索当前渠道的请求记录': 'Search requests in the selected channels',
+    '继续搜索更早记录': 'Search older records',
+    '返回较新记录': 'Back to newer records',
+    '这段记录中没有匹配的请求': 'No matching requests in these records',
+    '正在加载请求…': 'Loading requests…',
+    '请求列表加载失败，请重试。': 'Could not load requests. Try again.',
+    '复制详情': 'Copy details',
+    '没有记录到具体的失败原因': 'No specific failure reason was recorded',
+    '日志已变化，已从最新记录重新搜索': 'The log changed. Search restarted from the latest records.',
+    '基础': 'General',
+    'API 与出口': 'API & routes',
+    '模型与定价': 'Models & pricing',
+    '稳定性': 'Reliability',
+    '日志与系统': 'Logs & system',
+    '面板密码、语言和显示偏好。': 'Panel password, language and display preferences.',
+    '启用渠道、配置调用密钥和出站代理。': 'Enable channels and configure API keys and outbound proxies.',
+    '模型列表、协议适配、思考档位和价格估算。': 'Model catalogs, protocol support, reasoning levels and price estimates.',
+    '签到时间、每日活跃、网页工具和调度。': 'Check-in times, daily activity, web tools and scheduling.',
+    '额度探针、退避、超时和并发上限。': 'Quota probes, backoff, timeouts and concurrency limits.',
+    '日志存储、统计时区和版本管理。': 'Log storage, reporting timezone and version management.',
     '运行中 · 账号 Token 自动保活与凭证常驻 (每日 22:00 集中巡检) + 模型额度窗口探针': 'Running · automatic account token keep-alive and credential persistence (central check daily at 22:00) + model quota window probe',
     '今日未打卡': 'Not checked in today',
     '今日时段': 'Slots today',
@@ -3668,6 +3697,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "人工映射表 OVERRIDES": "人工對映表 OVERRIDES",
     "今日已签到": "今日已簽到",
     "无本地记录": "無本地記錄",
+    "成长计划": "成長計劃",
+    "已领": "已領",
+    "无记录": "無記錄",
     "今日数据 (Today)": "今日資料 (Today)",
     "今日未签到": "今日未簽到",
     "从 Web 控制台同步最新昵称（改名后免重登）": "從 Web 控制檯同步最新暱稱（改名後免重登）",
@@ -3997,7 +4029,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "官方套餐": "官方方案",
     "智谱编程套餐": "智譜程式設計方案",
     "智谱官方套餐模型清单": "智譜官方方案模型清單",
-    "查看智谱套餐额度": "檢視智譜方案用量",
+    "查看套餐额度": "檢視方案用量",
     "使用智谱中国站个人或团队编程套餐的 API Key。": "使用智譜中國站個人或團隊程式設計方案的 API Key。",
     "使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。": "使用 DeepSeek 開放平台的 API Key，呼叫依官方 API 用量計費。",
     "按量计费": "按用量計費",
@@ -4402,6 +4434,40 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "管理外部 API Key、调用记录和账号接口文档。": "管理外部 API Key、呼叫記錄和帳號介面文件。",
     "Token、请求、缓存、成本和剩余额度。": "Token、請求、快取、成本與剩餘額度。",
     "后台调度器、每日任务、一次性福利与签到活跃记录。": "後台排程器、每日任務、一次性福利與簽到活躍記錄。",
+    "后台调度器": "後台排程器",
+    "定时签到、活跃、保活和任务巡检。关闭自动执行后，仍可手动操作。": "定時簽到、活躍、保活和任務巡檢。關閉自動執行後，仍可手動操作。",
+    "正在读取状态": "正在讀取狀態",
+    "运行概况": "執行概況",
+    "渠道范围": "管道範圍",
+    "全部渠道": "所有管道",
+    "按渠道筛选运行详情": "依管道篩選執行詳情",
+    "账号渠道": "帳號管道",
+    "批量操作": "批次操作",
+    "跳转到设置项": "跳至設定項目",
+    "选择设置项": "選擇設定項目",
+    "管理账号": "管理帳號",
+    "用量日志": "用量日誌",
+    "模型、账号、Key 名称或 ID": "模型、帳號、Key 名稱或 ID",
+    "搜索当前渠道的请求记录": "搜尋目前管道的請求記錄",
+    "继续搜索更早记录": "繼續搜尋更早的記錄",
+    "返回较新记录": "返回較新的記錄",
+    "这段记录中没有匹配的请求": "這段記錄中沒有符合的請求",
+    "正在加载请求…": "正在載入請求…",
+    "请求列表加载失败，请重试。": "請求清單載入失敗，請重試。",
+    "复制详情": "複製詳情",
+    "没有记录到具体的失败原因": "沒有記錄到具體的失敗原因",
+    "日志已变化，已从最新记录重新搜索": "日誌已變更，已從最新記錄重新搜尋。",
+    "基础": "基本設定",
+    "API 与出口": "API 與出口",
+    "模型与定价": "模型與定價",
+    "稳定性": "穩定性",
+    "日志与系统": "日誌與系統",
+    "面板密码、语言和显示偏好。": "面板密碼、語言和顯示偏好。",
+    "启用渠道、配置调用密钥和出站代理。": "啟用管道、設定呼叫金鑰和出站代理。",
+    "模型列表、协议适配、思考档位和价格估算。": "模型清單、協定支援、思考檔位和價格估算。",
+    "签到时间、每日活跃、网页工具和调度。": "簽到時間、每日活躍、網頁工具和排程。",
+    "额度探针、退避、超时和并发上限。": "額度探測、退避、逾時和並行上限。",
+    "日志存储、统计时区和版本管理。": "日誌儲存、統計時區和版本管理。",
     "把本机 AI 客户端一键指向当前网关。": "把本機 AI 用戶端一鍵指向目前閘道。",
     "图片与视频生成任务、额度、价格和账号分配。": "圖片與影片生成任務、額度、價格與帳號分配。",
     "API Key、出口、模型、调度和系统选项。": "API Key、出口、模型、排程與系統選項。",
@@ -5137,11 +5203,6 @@ html[data-ui="next"] .next-topbar-actions .meta{
   font-size:10.5px;color:var(--dim);text-align:right;line-height:1.35;max-width:260px;
 }
 html[data-ui="next"] .next-topbar-actions .meta b{color:var(--fg);font-weight:650}
-html[data-ui="next"] .next-pill{
-  display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
-  background:var(--panel2);border-radius:999px;padding:5px 9px;font-size:10.5px;
-  color:var(--dim);white-space:nowrap;
-}
 html[data-ui="next"] .next-icon-btn{
   appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--dim);
   width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
@@ -5184,7 +5245,6 @@ html[data-ui="next"] .next-switch-knob{
   box-shadow:0 1px 3px rgba(16,24,40,.25);transition:transform .18s ease;
 }
 html[data-ui="next"] .next-switch[aria-checked="true"] .next-switch-knob{transform:translateX(16px)}
-html[data-ui="next"] .next-scheduler-section #btnToggleSched{display:none!important}
 html[data-ui="next"] .next-settings-groups{
   display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 16px;
   padding:4px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;
@@ -5200,7 +5260,6 @@ html[data-ui="next"] .next-settings-head{margin:0 0 14px}
 html[data-ui="next"] .next-settings-head h2{margin:0 0 4px;font-size:18px;font-weight:750;letter-spacing:-.025em}
 html[data-ui="next"] .next-settings-head p{margin:0;font-size:12px;color:var(--dim)}
 html[data-ui="next"] #pageSettings section[hidden]{display:none!important}
-html[data-ui="next"] #pageSettings .page-sidebar{display:none!important}
 html[data-ui="next"] #pageSettings .page-nav-body{display:block!important}
 
 /* ---- 页面组件 ---- */
@@ -5442,7 +5501,6 @@ html[data-ui="next"] .next-more-danger:hover{background:var(--bad-soft);color:va
   html[data-ui="next"] #nextPageDesc{display:none}
   html[data-ui="next"] .next-topbar-actions .header-right .meta,
   html[data-ui="next"] .next-topbar-actions .header-right .lang-btn{display:none}
-  html[data-ui="next"] .next-topbar-actions .next-pill{display:inline-flex;font-size:9.5px;padding:4px 7px}
   html[data-ui="next"] .next-topbar-actions{gap:5px}
   html[data-ui="next"] #nextContent > main{padding:16px 14px 88px}
   html[data-ui="next"] #nextBottomNav{
@@ -5834,7 +5892,6 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .next-status-dot.err{backgr
 html[data-ui="next"]:not([data-main-tab="overview"]) #nextTopbar{background:var(--header-bg);border-bottom:1px solid var(--line)}
 html[data-ui="next"]:not([data-main-tab="overview"]) #nextPageTitle{font-weight:600;letter-spacing:-.01em}
 html[data-ui="next"]:not([data-main-tab="overview"]) .next-topbar-actions .meta b{font-weight:600}
-html[data-ui="next"]:not([data-main-tab="overview"]) .next-pill{border-radius:var(--radius-control);background:transparent}
 html[data-ui="next"]:not([data-main-tab="overview"]) .next-icon-btn{border-radius:var(--radius-control);background:transparent}
 html[data-ui="next"]:not([data-main-tab="overview"]) .next-realm-switch{background:transparent;border-radius:var(--radius-control);padding:2px}
 html[data-ui="next"]:not([data-main-tab="overview"]) .next-realm-switch button{border-radius:4px;font-weight:500}
@@ -5999,9 +6056,15 @@ html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-slot, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-weight{text-align:center}
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-credit{text-align:right}
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-actions{text-align:right}
-html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-activity .badge{white-space:normal;text-align:left;line-height:1.4!important;padding:1px 0!important}
-.act-link{cursor:pointer}
-.act-stack{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
+#accounts .act-stack{display:grid;gap:4px;max-width:238px}
+#accounts button.act-link{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;min-height:25px;
+  padding:2px 6px;background:var(--panel2);border:1px solid transparent;border-radius:6px;box-shadow:none;
+  color:var(--fg);font-size:11.5px;text-align:left;white-space:normal
+}
+#accounts button.act-link:hover,#accounts button.act-link:focus-visible{border-color:var(--line-hover)}
+#accounts .act-label{min-width:0;line-height:1.25}
+#accounts .act-state{flex:0 0 auto;font-size:10.5px;line-height:1.35!important;padding:1px 5px!important}
 .empty-state{text-align:center;padding:32px 16px}
 .empty-title{font-size:15px;color:var(--fg);margin-bottom:6px}
 .empty-text{color:var(--dim);font-size:12.5px;margin-bottom:16px}
@@ -6028,19 +6091,21 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .note-chip{flex-shrink:0;ma
 html[data-ui="next"]:not([data-main-tab="overview"]) .note-chip:hover{color:var(--fg);border-color:var(--line-hover)}
 html[data-ui="next"]:not([data-main-tab="overview"]) .note-chip.has{color:var(--fg);border-color:transparent;background:var(--accent-soft)}
 html[data-ui="next"]:not([data-main-tab="overview"]) .note-chip.warn{color:var(--warn);border-color:transparent;background:var(--warn-soft)}
-html[data-ui="next"]:not([data-main-tab="overview"]) .credit-stack{display:flex;flex-direction:column;align-items:flex-end;gap:0;white-space:nowrap;min-width:0;max-width:100%}
+html[data-ui="next"]:not([data-main-tab="overview"]) .credit-stack{display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0;max-width:100%}
 /* 余量 + 「/ 总量」放不下时总量折到下一行（右对齐），不压进左边的权重列。 */
-html[data-ui="next"]:not([data-main-tab="overview"]) .credit-main{display:inline-flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:0 4px;line-height:1.3;max-width:100%}
+html[data-ui="next"]:not([data-main-tab="overview"]) .credit-main{display:inline-flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:0 4px;line-height:1.3;max-width:100%;white-space:nowrap}
 html[data-ui="next"]:not([data-main-tab="overview"]) .credit-main b{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
 html[data-ui="next"]:not([data-main-tab="overview"]) .credit-total{font-family:var(--mono);font-size:11px;font-weight:400;color:var(--dim);font-variant-numeric:tabular-nums}
-html[data-ui="next"]:not([data-main-tab="overview"]) .credit-meta{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;min-height:0}
+html[data-ui="next"]:not([data-main-tab="overview"]) .credit-meta{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px;min-height:0;flex-wrap:wrap}
 html[data-ui="next"]:not([data-main-tab="overview"]) .credit-meta .badge{font-size:10.5px;padding:0 5px}
 html[data-ui="next"]:not([data-main-tab="overview"]) .acct-link{color:var(--dim);font-size:11px;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line-hover);text-underline-offset:3px}
 html[data-ui="next"]:not([data-main-tab="overview"]) .acct-link:hover{color:var(--fg);text-decoration-color:var(--fg)}
+#accounts button.acct-link{background:transparent;border:0;box-shadow:none;padding:0 2px;min-height:20px}
 html[data-ui="next"]:not([data-main-tab="overview"]) .dim-text{color:var(--dim);font-size:12px}
 html[data-ui="next"]:not([data-main-tab="overview"]) .acct-actions-col{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap}
 /* 行内按钮不折行、不收缩：宽度不够时由列宽兜底，不能把「重新登录」压成两行。 */
 html[data-ui="next"]:not([data-main-tab="overview"]) .acct-actions-col > button{white-space:nowrap;flex-shrink:0}
+#accounts .acct-actions-col > button{min-height:27px}
 html[data-ui="next"]:not([data-main-tab="overview"]) button.acct-more{min-width:28px;padding-left:6px!important;padding-right:6px!important;font-size:14px!important;line-height:1.3!important;letter-spacing:1px}
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr.acct-group-row td{background:transparent;border-top:1px solid var(--line);border-bottom:0!important;padding:8px 12px!important;text-align:left}
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr.acct-group-row td::before{content:none}
@@ -6057,20 +6122,21 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .cool-list{display:flex;fle
 /* 胶囊文案（模型名 + 时刻）必须整段可见：不限宽、不裁切、不用省略号。 */
 html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr.cool-row .cool-pill{display:inline-flex;align-items:center;width:auto;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;border-radius:var(--radius-pill);font-family:var(--mono);font-size:11px;line-height:18px;padding:0 7px;cursor:default;color:var(--warn);background:var(--warn-soft)}
 @media (min-width:641px){
-  /* 列宽按实测的内容需求定（最坏情况：每个长徽章、长按钮、长数字同时出现）：
-     状态格要放得下「已停用 · 任务中」，操作列要放得下「测试 + 重新登录 + ⋯」。 */
+  /* 控件列留固定宽度，活动、路由和用量列随表一起扩展。 */
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards{table-layout:fixed;width:100%;min-width:1080px}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-check{width:36px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-state{width:110px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.col-activity{width:122px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-slot{width:116px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-weight{width:56px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-credit{width:124px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.num{width:60px}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-actions{width:164px;padding-right:12px!important}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-state{width:88px}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.col-activity{width:15%}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-slot{width:8.5%}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-weight{width:62px}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-credit{width:12%}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.num{width:5.7%}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-actions{width:154px;padding-right:12px!important}
+  html[lang="en"][data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-actions{width:184px}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight{padding-left:2px!important;padding-right:2px!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.num{padding-left:6px!important;padding-right:8px!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-state{padding-left:4px!important;padding-right:4px!important}
+  #accounts td.acct-state .badge{max-width:100%;white-space:normal;line-height:1.35!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tbody tr:not(.cool-row):not(.acct-group-row) td{height:50px;padding-top:6px!important;padding-bottom:6px!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards :is(td,th).acct-check{position:sticky;left:0;z-index:3;background:var(--panel)}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards th.acct-check{z-index:4}
@@ -6080,8 +6146,7 @@ html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr.cool
   html[data-ui="next"]:not([data-main-tab="overview"]) body.win-capped #accounts .account-cards thead th{background:var(--panel)!important;box-shadow:0 1px 0 var(--line)!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-main{overflow-wrap:anywhere}
 }
-/* 手机端（≤640px）：一行一张卡片。网格六列，顺序按单元格自己的类名排：
-   勾选 + 账号 → 活动 / 出口 → 权重 / 积分 → 请求 / Token / 缓存 → 操作。 */
+/* 窄屏卡片：账号、活动、出口与权重、积分、用量、操作。 */
 @media (max-width:640px){
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr{padding:12px;gap:6px 10px;margin-bottom:10px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel);box-shadow:none}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td{font-size:12.5px}
@@ -6093,7 +6158,11 @@ html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards tr.cool
   /* 手机上没有悬停，看不全的昵称没处读：这里允许折行，完整显示。 */
   html[data-ui="next"]:not([data-main-tab="overview"]) .acct-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   html[data-ui="next"]:not([data-main-tab="overview"]) .note-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-activity, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-slot, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-credit{grid-column:span 3;min-height:30px}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-activity, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-credit{grid-column:span 6;min-height:30px}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-slot, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight{grid-column:span 3;min-height:30px}
+  html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-activity{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:5px;padding-block:7px!important}
+  #accounts .act-stack{grid-template-columns:repeat(auto-fit,minmax(min(100%,137px),1fr));max-width:none}
+  #accounts button.act-link{min-height:32px;flex-wrap:wrap;row-gap:2px}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-slot::before, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight::before{flex-shrink:0;white-space:nowrap}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-slot .cs-wrap, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight .cs-wrap{display:block;flex:1 1 0;min-width:0;max-width:100%}
   html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-slot .cs-trigger, html[data-ui="next"]:not([data-main-tab="overview"]) table.account-cards td.acct-weight .cs-trigger{max-width:100%;min-height:30px}
@@ -6258,9 +6327,20 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .key-card{border-radius:var
 html[data-ui="next"]:not([data-main-tab="overview"]) .key-card:hover{border-color:var(--line-hover);box-shadow:none}
 html[data-ui="next"]:not([data-main-tab="overview"]) .key-action-btn{border-radius:var(--radius-control);box-shadow:none;background:transparent}
 /* 请求失败详情弹窗的键值行 */
-.fd-row{display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}
-.fd-k{flex:0 0 84px;color:var(--dim);font-size:12px}
-.fd-v{flex:1;font-size:12.5px;word-break:break-word}
+#recentFailModal{align-items:center}
+.request-detail{width:min(680px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column}
+.request-detail-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.request-detail-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.request-detail-error h3{margin:0 0 6px;font-size:13px}
+.request-detail-error pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0;font-size:12px;line-height:1.55}
+.request-detail-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin:12px 0 0}
+.request-detail-fields > div{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px;padding:7px 0;border-bottom:1px solid var(--line)}
+.request-detail-fields dt{color:var(--dim);font-size:12px}
+.request-detail-fields dd{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+@media (max-width:600px){
+  .request-detail-fields{grid-template-columns:1fr}
+  #recentFailModal .modal-x{min-width:36px;min-height:36px}
+}
 
 /* ── 12b 网关：模型清单 ────────────────────────────────────────── */
 html[data-ui="next"]:not([data-main-tab="overview"]) .sec-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -6540,6 +6620,7 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .log-empty{color:#6f6f6f}
   html[data-ui="next"]:not([data-main-tab="overview"]) .console-insights{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:860px){
+  #toastBox{right:12px!important;bottom:calc(74px + env(safe-area-inset-bottom,0px))!important;max-width:calc(100vw - 24px)}
   html[data-ui="next"]:not([data-main-tab="overview"]) #nextContent > main{padding:14px 14px calc(88px + env(safe-area-inset-bottom,0px))}
   html[data-ui="next"]:not([data-main-tab="overview"]) main section{padding:14px}
   html[data-ui="next"]:not([data-main-tab="overview"]) #cards .card+.card{border-left:0;border-top:1px solid var(--line)}
@@ -6553,7 +6634,6 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .log-empty{color:#6f6f6f}
   html[data-ui="next"]:not([data-main-tab="overview"]) :is(#pageRuntime,#pageAccounts,#pageGateway) :is(.acct-filterbar,.recent-filterbar) :is(select,.cs-wrap){min-width:0;max-width:100%}
   html[data-ui="next"]:not([data-main-tab="overview"]) .main-page.page-nav-on > .page-sidebar{align-items:flex-start!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) .page-nav{flex-wrap:wrap;gap:2px 14px!important;overflow:visible!important}
-  html[data-ui="next"]:not([data-main-tab="overview"]) .next-settings-groups{flex-wrap:wrap!important;width:100%;gap:2px 14px!important;overflow:visible!important}
   html[data-ui="next"]:not([data-main-tab="overview"]) .log-toolbar-main .sec-tools{margin-left:0;flex-wrap:wrap}
   html[data-ui="next"]:not([data-main-tab="overview"]) .log-search-wrap{flex-basis:100%;min-width:0}
 }
@@ -6563,9 +6643,10 @@ html[data-ui="next"]:not([data-main-tab="overview"]) .log-empty{color:#6f6f6f}
 /* 运行详情：把出口、总计和请求区分成三个稳定的阅读层级。 */
 html[data-ui="next"] #pageRuntime .realm-card.active{background:var(--panel2)!important;box-shadow:inset 0 2px var(--fg)!important}
 #pageRuntime .realm-card{width:100%;text-align:left;color:var(--fg)}
-#pageRuntime .runtime-monitor-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-#pageRuntime .runtime-monitor-head h2{margin:0;font-size:15px}
-#pageRuntime .runtime-monitor-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#pageRuntime .runtime-overview{padding:14px 16px;margin-bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-card)}
+#pageRuntime .runtime-monitor-head,#pageRuntime .runtime-scope-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#pageRuntime .runtime-monitor-head h2{margin:0;font-size:16px}
+#pageRuntime .runtime-scope-head{font-size:12px;color:var(--dim)}
 #pageRuntime #runtimeAll[aria-pressed="true"]{background:var(--panel2);border-color:var(--fg);color:var(--fg)}
 #pageRuntime #runtimeGatewayStatus{display:inline-flex;align-items:center;gap:6px}
 #pageRuntime #runtimeGatewayStatus .dot.err{background:var(--bad);box-shadow:none}
@@ -6573,10 +6654,17 @@ html[data-ui="next"] #pageRuntime .realm-card.active{background:var(--panel2)!im
 #pageRuntime #cards{grid-template-columns:repeat(4,minmax(0,1fr))}
 #pageRuntime #cards .card{grid-column:auto;order:initial}
 #pageRuntime .runtime-request-route{display:table;margin-top:4px;font-family:system-ui,sans-serif}
+#pageRuntime .recent-search{display:flex;flex:1 1 260px;gap:6px;min-width:0;margin:0}
+#pageRuntime .recent-search .console-search{flex:1 1 auto;min-width:0;max-width:none}
+#pageRuntime .recent-search button{flex:none}
+#pageRuntime .recent-filterbar [role="status"]:empty{display:none}
+#pageRuntime .pager-btns button[hidden]{display:none}
+@media (max-width:700px){
+  #pageRuntime .recent-search{grid-column:1 / -1}
+  #pageRuntime .recent-search .console-search{width:0}
+}
 #pageRuntime .console-health-row{grid-template-columns:minmax(50px,auto) minmax(0,1fr) max-content}
-#pageRuntime #runtimeScheduler{margin:10px 0;color:var(--dim);font-size:12px}
-#pageRuntime #runtimeScheduler summary{cursor:pointer}
-#pageRuntime #runtimeScheduler[hidden],#pageRuntime .rc-head .badge[hidden]{display:none}
+#pageRuntime .rc-head .badge[hidden]{display:none}
 @media(max-width:900px){
   html[data-ui="next"] #pageRuntime #cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   #pageRuntime #cards .card:nth-child(2){border-top:none}
@@ -6586,19 +6674,19 @@ html[data-ui="next"] #pageRuntime .realm-card.active{background:var(--panel2)!im
 #pageRuntime .rc-figs{white-space:normal}
 #pageRuntime .console-insight-head{padding-bottom:10px;border-bottom:1px solid var(--line2)}
 #pageRuntime .console-insight-note{padding:2px 7px;background:var(--panel2);border-radius:var(--radius-control)}
-#pageRuntime #schedulerBar{background:var(--panel2)}
-@media (min-width:1101px){
-  html[data-ui="next"] #pageRuntime .realm-cards-grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))!important}
+html[data-ui="next"]:not([data-main-tab="overview"]) #pageRuntime .realm-cards-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))!important;gap:8px!important
 }
+#pageRuntime .realm-cards-grid:not(:has(.realm-card:not([hidden]))){display:none}
 
 /* 网关、账号和智能体使用同样的上游切换样式。 */
-html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .realm-switch{
+html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .realm-switch{
   display:inline-flex;gap:3px;padding:3px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;max-width:100%;flex-wrap:wrap
 }
-html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .realm-switch button{
+html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .realm-switch button{
   min-height:32px;padding:4px 12px;border:1px solid transparent;background:transparent;color:var(--dim);box-shadow:none;border-radius:5px
 }
-html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .realm-switch button.active{
+html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .realm-switch button.active{
   border-color:var(--line-hover);background:var(--panel);color:var(--fg);font-weight:650
 }
 #pageGateway #modelPickActions{gap:4px;padding:3px;background:var(--panel2);border-radius:var(--radius-control)}
@@ -6610,10 +6698,12 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
 .minimax-account-form[hidden]{display:none}
 .minimax-account-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .minimax-account-row p{width:100%;margin:0;white-space:pre-line}
-.channel-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:8px;margin:12px 0}
+.channel-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .channel-setting{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-control);cursor:pointer}
 .channel-setting:has(input:checked){background:var(--panel2);border-color:var(--line-hover)}
+.channel-setting:focus-within{outline:2px solid var(--info);outline-offset:2px}
 .channel-setting code{display:block;color:var(--dim);font-size:11px}
+.channel-settings-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}
 #modelPickActions[hidden],#btnRefreshModels[hidden],#workbuddyAddApiKey[hidden]{display:none}
 #accountsHeader[hidden],#accountsNoChannels[hidden],#workbuddyDisabledSection[hidden]{display:none}
 #workbuddyDisabledSection{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
@@ -6644,6 +6734,9 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
 }
 #pageAccounts #accountToolbar .tb-group{background:var(--panel)}
 #pageAccounts #accountsToggle{font-weight:650}
+#pageAccounts .accounts-channel-picker{min-width:0;display:grid;gap:6px;color:var(--dim);font-size:12px}
+#pageAccounts #accountsHeader{align-items:end;gap:12px}
+#pageAccounts #accountToolbar .tb-group{flex-wrap:wrap;min-width:0}
 
 /* 接口文档：方便沿着接口、参数、示例的顺序阅读。 */
 #pageApi .api-doc-detail{container-type:inline-size;background:var(--panel);padding:18px 20px}
@@ -6694,8 +6787,10 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
 
 /* 设置：宽屏固定分类，窄屏换行显示同一组入口。 */
 #pageSettings .settings-content{min-width:0}
-#pageSettings .next-settings-head{padding:3px 0 12px;border-bottom:1px solid var(--line)}
-#pageSettings .next-settings-head h2{font-size:18px}
+#pageSettings .next-settings-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px;padding:3px 0 12px;border-bottom:1px solid var(--line)}
+html[data-ui="next"] #pageSettings .next-settings-head h2{font-size:18px}
+#pageSettings .settings-jump{flex:0 1 240px;min-width:0}
+#pageSettings .settings-jump select{width:100%;max-width:100%;min-height:32px}
 @media (min-width:1000px){
   #pageSettings .settings-workspace{display:grid;grid-template-columns:172px minmax(0,1fr);gap:18px;align-items:start}
   html[data-ui="next"] #pageSettings #nextSettingsGroups{
@@ -6709,6 +6804,21 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   html[data-ui="next"] #pageSettings .next-settings-group:hover,
   html[data-ui="next"] #pageSettings .next-settings-group.active{background:var(--panel2)!important}
   html[data-ui="next"] #pageSettings .next-settings-group.active{border-color:var(--line)!important}
+}
+@media (max-width:999px){
+  html[data-ui="next"] #pageSettings #nextSettingsGroups{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px!important;padding:4px!important;
+    margin:0 0 14px;border:1px solid var(--line)!important;border-radius:var(--radius-card)!important;background:var(--panel)!important
+  }
+  html[data-ui="next"] #pageSettings .next-settings-group{margin:0;padding:7px 4px!important;white-space:normal;line-height:1.25;min-height:36px}
+  html[data-ui="next"] #pageSettings .next-settings-group.active{background:var(--panel2)!important;border:0!important;border-radius:5px!important}
+}
+footer:has(#logfile:empty){display:none}
+@media (max-width:750px){
+  .channel-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:350px){
+  .channel-settings-grid{grid-template-columns:1fr}
 }
 
 /* 日志：搜索、状态和终端放在同一工作区。 */
@@ -6879,7 +6989,6 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </div>
       <div class="next-topbar-actions" id="nextTopbarActions">
-        <span id="nextRealmPill" class="next-pill"><span class="next-status-dot"></span><span id="nextRealmName">CodeArts</span></span>
         <div class="header-right">
           <button type="button" class="lang-btn" id="langToggleBtn" onclick="toggleLang(event)" data-no-i18n title="切换语言 (简体中文 / 正體中文 / English)" aria-label="切换语言">
             <span id="langToggleLabel">EN</span>
@@ -6962,106 +7071,77 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   </div><!-- /pageOverview -->
 
   <div id="pageRuntime" class="main-page">
+  <div class="runtime-overview">
   <div class="runtime-monitor-head">
-    <h2>上游状态</h2>
-    <div class="runtime-monitor-tools">
-      <button type="button" id="runtimeAll" class="sec mini" onclick="switchRuntimeRealm('all')" aria-pressed="true">全部请求</button>
-      <span class="badge" id="runtimeGatewayStatus"><span id="runtimeGatewayDot" class="dot"></span><span id="runtimeGatewayText">连接中</span></span>
-    </div>
+    <h2>运行概况</h2>
+    <span class="badge" id="runtimeGatewayStatus"><span id="runtimeGatewayDot" class="dot"></span><span id="runtimeGatewayText">连接中</span></span>
   </div>
-  <div class="realm-cards-grid" role="group" aria-label="按上游筛选运行详情">
-    <button type="button" id="tabIntl" class="realm-card" onclick="switchRuntimeRealm('intl')" aria-pressed="false">
-      <span class="rc-head">
-        <span class="realm-badge-intl">WorkBuddy 国际版</span>
-        <code class="rc-host">wb-intl/</code>
-      </span>
-      <span class="rc-body">
-        <span class="rc-figs">
-          <span id="tabIntlAvailCred" class="rc-num" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span class="rc-sub">/ <b id="tabIntlCredits" title="总积分：全部账号（含停用）之和">0</b> 总积分 · <b id="tabIntlAccts">0/0 账号</b></span>
+  <div role="group" aria-label="按渠道筛选运行详情">
+    <div class="runtime-scope-head">
+      <span>渠道范围</span>
+      <button type="button" id="runtimeAll" class="sec" onclick="switchRuntimeRealm('all')" aria-pressed="true">全部渠道</button>
+    </div>
+    <div class="realm-cards-grid">
+      <button type="button" id="tabIntl" class="realm-card" onclick="switchRuntimeRealm('intl')" aria-pressed="false">
+        <span class="rc-head">
+          <span class="realm-badge-intl">WorkBuddy 国际版</span>
+          <code class="rc-host">wb-intl/</code>
         </span>
-      </span>
-    </button>
-
-    <button type="button" id="tabCn" class="realm-card" onclick="switchRuntimeRealm('cn')" aria-pressed="false">
-      <span class="rc-head">
-        <span class="realm-badge-cn">WorkBuddy 国内版</span>
-        <code class="rc-host">wb-cn/</code>
-      </span>
-      <span class="rc-body">
-        <span class="rc-figs">
-          <span id="tabCnAvailCred" class="rc-num" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
-          <span class="rc-sub">/ <b id="tabCnCredits" title="总积分：全部账号（含停用）之和">0</b> 总积分 · <b id="tabCnAccts">0/0 账号</b></span>
+        <span class="rc-body">
+          <span class="rc-figs">
+            <span id="tabIntlAvailCred" class="rc-num" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
+            <span class="rc-sub">/ <b id="tabIntlCredits" title="总积分：全部账号（含停用）之和">0</b> 总积分 · <b id="tabIntlAccts">0/0 账号</b></span>
+          </span>
         </span>
-      </span>
-    </button>
-
-    <button type="button" id="tabMiniMax" class="realm-card" onclick="switchRuntimeRealm('minimax')" aria-pressed="false" hidden>
-      <span class="rc-head">
-        <span class="realm-badge-minimax">MiniMax</span>
-        <code class="rc-host">minimax/</code>
-        <span id="tabMiniMaxDisabled" class="badge off mini" hidden>已停用</span>
-      </span>
-      <span class="rc-body">
-        <span class="rc-sub"><b id="tabMiniMaxAccounts">0 / 0</b> 套餐账号启用 · <b id="tabMiniMaxModels">0</b> 个模型</span>
-      </span>
-    </button>
-
-    <!-- CodeArts (华为云) -->
-    <button type="button" id="tabCodearts" class="realm-card" onclick="switchRuntimeRealm('codearts')" aria-pressed="false" style="display:none">
-      <span class="rc-head">
-        <span class="realm-badge-codearts">CodeArts (华为云)</span>
-        <code class="rc-host">codearts/</code>
-        <span id="tabCodeartsOffline" class="badge bad mini" style="display:none">离线</span>
-      </span>
-      <span class="rc-body">
-        <span class="rc-figs">
-          <span id="tabCodeartsHealthy" class="rc-num" title="健康账号数 / 账号总数">—</span>
-          <span class="rc-sub">/ <b id="tabCodeartsTotal">0</b> 账号 · <b id="tabCodeartsModels">0</b> 模型 · <b id="tabCodeartsCredits">—</b> 积分</span>
+      </button>
+      <button type="button" id="tabCn" class="realm-card" onclick="switchRuntimeRealm('cn')" aria-pressed="false">
+        <span class="rc-head">
+          <span class="realm-badge-cn">WorkBuddy 国内版</span>
+          <code class="rc-host">wb-cn/</code>
         </span>
-      </span>
-    </button>
-    <button type="button" id="tabZhipu" class="realm-card" onclick="switchRuntimeRealm('zhipu')" aria-pressed="false" hidden>
-      <span class="rc-head"><b>智谱编程套餐</b><code class="rc-host">zhipu/</code></span>
-      <span class="rc-body"><span class="rc-sub"><b id="tabZhipuAccounts">0 / 0</b> 账号启用</span></span>
-    </button>
-    <button type="button" id="tabDeepSeek" class="realm-card" onclick="switchRuntimeRealm('deepseek')" aria-pressed="false" hidden>
-      <span class="rc-head"><b>DeepSeek API</b><code class="rc-host">deepseek/</code></span>
-      <span class="rc-body"><span class="rc-sub"><b id="tabDeepSeekAccounts">0 / 0</b> 账号启用</span></span>
-    </button>
+        <span class="rc-body">
+          <span class="rc-figs">
+            <span id="tabCnAvailCred" class="rc-num" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
+            <span class="rc-sub">/ <b id="tabCnCredits" title="总积分：全部账号（含停用）之和">0</b> 总积分 · <b id="tabCnAccts">0/0 账号</b></span>
+          </span>
+        </span>
+      </button>
+      <button type="button" id="tabMiniMax" class="realm-card" onclick="switchRuntimeRealm('minimax')" aria-pressed="false" hidden>
+        <span class="rc-head">
+          <span class="realm-badge-minimax">MiniMax</span>
+          <code class="rc-host">minimax/</code>
+          <span id="tabMiniMaxDisabled" class="badge off mini" hidden>已停用</span>
+        </span>
+        <span class="rc-body">
+          <span class="rc-sub"><b id="tabMiniMaxAccounts">0 / 0</b> 套餐账号启用 · <b id="tabMiniMaxModels">0</b> 个模型</span>
+        </span>
+      </button>
+      <button type="button" id="tabCodearts" class="realm-card" onclick="switchRuntimeRealm('codearts')" aria-pressed="false" style="display:none">
+        <span class="rc-head">
+          <span class="realm-badge-codearts">CodeArts (华为云)</span>
+          <code class="rc-host">codearts/</code>
+          <span id="tabCodeartsOffline" class="badge bad mini" style="display:none">离线</span>
+        </span>
+        <span class="rc-body">
+          <span class="rc-figs">
+            <span id="tabCodeartsHealthy" class="rc-num" title="健康账号数 / 账号总数">—</span>
+            <span class="rc-sub">/ <b id="tabCodeartsTotal">0</b> 账号 · <b id="tabCodeartsModels">0</b> 模型 · <b id="tabCodeartsCredits">—</b> 积分</span>
+          </span>
+        </span>
+      </button>
+      <button type="button" id="tabZhipu" class="realm-card" onclick="switchRuntimeRealm('zhipu')" aria-pressed="false" hidden>
+        <span class="rc-head"><b>智谱编程套餐</b><code class="rc-host">zhipu/</code></span>
+        <span class="rc-body"><span class="rc-sub"><b id="tabZhipuAccounts">0 / 0</b> 账号启用</span></span>
+      </button>
+      <button type="button" id="tabDeepSeek" class="realm-card" onclick="switchRuntimeRealm('deepseek')" aria-pressed="false" hidden>
+        <span class="rc-head"><b>DeepSeek API</b><code class="rc-host">deepseek/</code></span>
+        <span class="rc-body"><span class="rc-sub"><b id="tabDeepSeekAccounts">0 / 0</b> 账号启用</span></span>
+      </button>
+    </div>
   </div>
   <p id="runtimeScopeNote" class="runtime-summary-note">全部请求 · 累计用量</p>
   <div class="gw-summary"><div class="cards" id="cards"></div></div>
-  <details id="runtimeScheduler">
-    <summary>WorkBuddy 调度</summary>
-    <div id="schedulerBar">
-      <div class="sched-info">
-        <span class="dot" id="schedDot"></span>
-        <span>后台定时调度器: <b id="schedStatusText">运行中</b></span>
-        <span class="sched-times" id="schedTimes"></span>
-      </div>
-      <div class="sched-btns">
-        <button class="sec mini" id="btnTriggerSched" onclick="triggerSchedulerNow(this)">立即巡检保活</button>
-        <button class="sec mini" id="btnToggleSched" onclick="toggleScheduler(this)">暂停调度</button>
-      </div>
-    </div>
-  </details>
-
-  <div class="console-insights" id="consoleInsights">
-    <div class="console-insight">
-      <div class="console-insight-head"><h2>请求 Token 分布</h2><span class="console-insight-note" id="consoleUsageNote">当前页请求</span></div>
-      <div class="console-usage-empty" id="consoleUsageEmpty">当前页暂无请求</div>
-      <canvas id="consoleUsageChart" height="168" aria-label="当前页请求的 Token 用量图" role="img" hidden></canvas>
-      <div id="consoleModelShare" hidden></div>
-    </div>
-    <div class="console-insight">
-      <div class="console-insight-head"><h2>账号状态</h2></div>
-      <div id="consoleAccountHealth"></div>
-    </div>
   </div>
-
-  <!-- 融合后的：模型性能与用量矩阵 -->
-  
 
   <section id="recentRequestsSection">
     <div class="sec-head">
@@ -7077,10 +7157,10 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </div>
     <div class="console-filterbar recent-filterbar" aria-label="请求列表筛选">
-      <input id="recentSearchFilter" class="console-search" type="search" placeholder="搜索模型、账号或 API Key" aria-label="搜索请求" oninput="RECENT_FILTERS.query=this.value;renderRecentView()">
-      <!-- 结果 / 账号 / 模型 / Key 四个下拉都是服务端过滤（GET /usage/recent 的
-           query 参数）：1M 行的日志不可能只筛当前页，「失败」还包含上游中断与
-           客户端取消——包进桶里才算「没成功」。 -->
+      <form class="recent-search" role="search" onsubmit="event.preventDefault();submitRecentSearch(true)">
+        <input id="recentSearchFilter" class="console-search" type="search" placeholder="模型、账号、Key 名称或 ID" aria-label="搜索当前渠道的请求记录" maxlength="128" autocomplete="off" oninput="if(!event.isComposing) scheduleRecentSearch()" oncompositionend="scheduleRecentSearch()">
+        <button type="submit" class="sec">搜索</button>
+      </form>
       <select id="recentOutcomeFilter" aria-label="请求结果" title="成功 = 正常完成；失败 = 失败 / 上游中断 / 客户端取消" onchange="setRecentFilter('outcome', this.value)">
         <option value="">全部结果</option><option value="completed">成功</option><option value="failed">失败</option>
       </select>
@@ -7093,31 +7173,46 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <select id="recentKeySelect" data-cs-search="on" aria-label="按 Key 过滤" onchange="setRecentFilter('key', this.value)">
         <option value="">全部 Key</option>
       </select>
-      <span class="console-filter-count" id="recentFilterCount">当前页全部记录</span>
+      <span class="console-filter-count" id="recentFilterCount" role="status"></span>
       <button type="button" class="sec mini" onclick="clearRecentFilters()">清除筛选</button>
     </div>
-    <div id="recent" class="table-wrap"></div>
+    <div id="recent" class="table-wrap" aria-busy="false"></div>
     <div id="recentPagination" class="pager">
       <div id="recentPageInfo">第 1 / 1 页 · 共 0 条记录</div>
       <div class="pager-btns">
+        <button type="button" class="sec mini" id="recentNewer" onclick="openRecentHistory(false)" hidden>返回较新记录</button>
         <button class="sec mini" id="btnRecentPrev" onclick="changeRecentPage(-1)">上一页</button>
         <div id="recentPageButtons" class="pager-btns"></div>
         <button class="sec mini" id="btnRecentNext" onclick="changeRecentPage(1)">下一页</button>
+        <button type="button" class="sec mini" id="recentOlder" onclick="openRecentHistory(true)" hidden>继续搜索更早记录</button>
       </div>
     </div>
   </section>
+
+  <div class="console-insights" id="consoleInsights">
+    <div class="console-insight">
+      <div class="console-insight-head"><h2>请求 Token 分布</h2><span class="console-insight-note" id="consoleUsageNote">当前页请求</span></div>
+      <div class="console-usage-empty" id="consoleUsageEmpty">当前页暂无请求</div>
+      <canvas id="consoleUsageChart" height="168" aria-label="当前页请求的 Token 用量图" role="img" hidden></canvas>
+      <div id="consoleModelShare" hidden></div>
+    </div>
+    <div class="console-insight">
+      <div class="console-insight-head"><h2>账号状态</h2></div>
+      <div id="consoleAccountHealth"></div>
+    </div>
+  </div>
 
   </div><!-- /pageRuntime -->
 
   <div id="pageGateway" class="main-page">
     <div class="page-head">
       <div class="realm-switch" id="nextGatewayRealmSwitch" role="group" aria-label="按上游出口查看">
-        <button type="button" data-realm="intl" onclick="switchViewRealm('intl')">WorkBuddy 国际版</button>
-        <button type="button" data-realm="cn" onclick="switchViewRealm('cn')">WorkBuddy 国内版</button>
+        <button type="button" data-realm="intl" onclick="switchViewRealm('intl')" aria-pressed="false">WorkBuddy 国际版</button>
+        <button type="button" data-realm="cn" onclick="switchViewRealm('cn')" aria-pressed="false">WorkBuddy 国内版</button>
         <button type="button" data-realm="minimax" onclick="switchViewRealm('minimax')" aria-pressed="false" hidden>MiniMax</button>
-        <button type="button" data-realm="codearts" id="nextGatewayRealmCodearts" onclick="switchViewRealm('codearts')">CodeArts</button>
-        <button type="button" data-realm="zhipu" onclick="switchViewRealm('zhipu')" hidden>智谱编程套餐</button>
-        <button type="button" data-realm="deepseek" onclick="switchViewRealm('deepseek')" hidden>DeepSeek API</button>
+        <button type="button" data-realm="codearts" id="nextGatewayRealmCodearts" onclick="switchViewRealm('codearts')" aria-pressed="false" hidden>CodeArts</button>
+        <button type="button" data-realm="zhipu" onclick="switchViewRealm('zhipu')" aria-pressed="false" hidden>智谱编程套餐</button>
+        <button type="button" data-realm="deepseek" onclick="switchViewRealm('deepseek')" aria-pressed="false" hidden>DeepSeek API</button>
       </div>
     </div>
 
@@ -7173,17 +7268,20 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   
   <div id="pageAccounts" class="main-page">
   <div id="accountsHeader" class="page-head" hidden>
-    <div id="accountsRealmSwitch" class="realm-switch" role="group" aria-label="按上游出口查看">
-      <button type="button" id="accountsRealmIntl" onclick="switchViewRealm('intl')" aria-pressed="false">WorkBuddy 国际版</button>
-      <button type="button" id="accountsRealmCn" onclick="switchViewRealm('cn')" aria-pressed="false">WorkBuddy 国内版</button>
-      <button type="button" id="accountsRealmMiniMax" onclick="switchViewRealm('minimax')" aria-pressed="false" hidden>MiniMax</button>
-      <button type="button" id="accountsRealmCodearts" onclick="switchViewRealm('codearts')" aria-pressed="false">CodeArts</button>
-      <button type="button" id="accountsRealmZhipu" onclick="switchViewRealm('zhipu')" aria-pressed="false" hidden>智谱编程套餐</button>
-      <button type="button" id="accountsRealmDeepSeek" onclick="switchViewRealm('deepseek')" aria-pressed="false" hidden>DeepSeek API</button>
+    <div class="accounts-channel-picker">
+      <span id="accountsPickerLabel">账号渠道</span>
+      <div id="accountsRealmSwitch" class="realm-switch" role="group" aria-labelledby="accountsPickerLabel">
+        <button type="button" id="accountsRealmIntl" onclick="switchViewRealm('intl')" aria-pressed="false">WorkBuddy 国际版</button>
+        <button type="button" id="accountsRealmCn" onclick="switchViewRealm('cn')" aria-pressed="false">WorkBuddy 国内版</button>
+        <button type="button" id="accountsRealmMiniMax" onclick="switchViewRealm('minimax')" aria-pressed="false" hidden>MiniMax</button>
+        <button type="button" id="accountsRealmCodearts" onclick="switchViewRealm('codearts')" aria-pressed="false" hidden>CodeArts</button>
+        <button type="button" id="accountsRealmZhipu" onclick="switchViewRealm('zhipu')" aria-pressed="false" hidden>智谱编程套餐</button>
+        <button type="button" id="accountsRealmDeepSeek" onclick="switchViewRealm('deepseek')" aria-pressed="false" hidden>DeepSeek API</button>
+      </div>
     </div>
     <div class="sec-tools">
       <button type="button" class="primary" onclick="addChannelAccount()">添加账号</button>
-      <button type="button" class="sec" id="workbuddyAddApiKey" onclick="openApiKeyModal()">+ API Key</button>
+      <button type="button" class="sec" id="workbuddyAddApiKey" onclick="openApiKeyModal()">添加 CodeBuddy Key</button>
     </div>
   </div>
   <section id="accountsNoChannels" hidden>
@@ -7215,7 +7313,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
     </form>
     <div id="apiChannelAccountRows"></div>
-    <a id="zhipuPlanUsageLink" href="https://www.bigmodel.cn/coding-plan/personal/usage" target="_blank" rel="noopener noreferrer" hidden>查看智谱套餐额度</a>
+    <a id="apiChannelQuotaLink" target="_blank" rel="noopener noreferrer" hidden>查看套餐额度</a>
   </section>
   <!-- CodeArts 视图：账号池由本进程直接管理。 -->
   <section id="codeartsAccountsSection" style="display:none">
@@ -7263,11 +7361,6 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
     <div class="tb-group tb-checkin">
     <button class="sec" id="btnCheckin" onclick="doCheckin(this)" style="display:none">Buddy 加油站签到</button>
     <button class="sec" id="btnDailyChat" onclick="doDailyChat(this)" style="display:none">每日活跃打卡 (国际版)</button>
-    <!-- 网页通道打卡按钮不再上屏（2026-10-10 起）：网页通道那一步已经由设置里的
-         「国际版每日活跃打卡」自动带在「每日活跃打卡」里，手动补跑走
-         /accounts/daily-chat-web 即可。要放回面板：去掉下面的 display:none，
-         并在 updateUI() 里恢复它按视图显隐。 -->
-    <button class="sec" id="btnDailyChatWeb" onclick="doDailyChatWeb(this)" style="display:none">网页通道打卡 (国际版)</button>
     </div>
     <div class="tb-group">
     <!-- 桌面客户端自 2026-09-24 起把 token 改成加密存储（$wbEncrypted 信封）。
@@ -7283,12 +7376,8 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
     <button class="sec" onclick="fetchCredits(this)" title="有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新积分</button>
     <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新上游访问凭证（相当于对每个账号点一次「刷新凭证」）；有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新凭证</button>
     <button class="sec" onclick="testAccounts(this)" title="逐个真发一条最小请求，并同时检查本机到上游的网络：能分清「账号坏了」和「本机断网了」，测试通过还会清掉该账号的熔断/降权计数；有勾选时只测勾选的账号，没有勾选时测当前筛选结果的全部账号">测试</button>
-    <!-- 移动端把批量操作默认收起：一次铺开太多按钮，账号列表被推到首屏之外。
-         箭头按钮跟「测试」同排，点开才显示下面的批量操作组；桌面端始终展开
-         （.tb-advanced 用 display:contents 透明化，布局与以前一致）。 -->
     <button class="sec tb-more-toggle" id="btnAcctMore" aria-expanded="false"
-            aria-controls="acctAdvancedTools" onclick="toggleAcctAdvanced(this)"
-            title="展开 / 收起批量操作"><span class="tb-more-chev" aria-hidden="true"></span></button>
+            aria-controls="acctAdvancedTools" onclick="toggleAcctAdvanced(this)">批量操作<span class="tb-more-chev" aria-hidden="true"></span></button>
     </div>
     <!-- 开启号池隔离后显示号池筛选和移动操作。 -->
     <div class="tb-group tb-pool" id="poolToolsGroup" hidden>
@@ -7331,6 +7420,29 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   </div><!-- /pageAccounts -->
   
   <div id="pageTasks" class="main-page">
+  <section class="next-scheduler-section">
+    <div class="next-section-head">
+      <div>
+        <h2>后台调度器</h2>
+        <p>定时签到、活跃、保活和任务巡检。关闭自动执行后，仍可手动操作。</p>
+      </div>
+      <div class="next-sched-toggle">
+        <span id="schedSwitchLabel">自动执行</span>
+        <button type="button" id="nextSchedSwitch" class="next-switch" role="switch" aria-checked="false"
+                aria-labelledby="schedSwitchLabel" onclick="toggleScheduler(this)" disabled><span class="next-switch-knob"></span></button>
+      </div>
+    </div>
+    <div id="schedulerBar">
+      <div class="sched-info">
+        <span class="dot off" id="schedDot"></span>
+        <b id="schedStatusText">正在读取状态</b>
+        <span class="sched-times" id="schedTimes"></span>
+      </div>
+      <div class="sched-btns">
+        <button type="button" class="sec" id="btnTriggerSched" onclick="triggerSchedulerNow(this)">立即巡检保活</button>
+      </div>
+    </div>
+  </section>
   <!-- 每日任务：国际版签到与国内版每日福利放在同一块，但每个动作仍有独立
        入口；一键执行每日任务只是把它们串起来，不改变单项语义。 -->
   <section id="sectionDailyTasks">
@@ -7710,7 +7822,10 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         <div class="hm-stats" id="hmStats"></div>
       </div>
       <div class="hm-empty" id="hmEmpty">加载中…</div>
-      <div class="hm-view-dates" id="hmMeta"></div>
+      <div class="hm-calendar-tools" id="hmCalendarTools" hidden>
+        <div class="hm-view-dates" id="hmMeta"></div>
+        <button type="button" class="sec mini" id="hmToday">回到今天</button>
+      </div>
       <div class="hm-scroll" id="hmScroll" role="region" aria-labelledby="hmTitle">
         <div class="hm-wrap" id="hmWrap" hidden>
           <div class="hm-days" aria-hidden="true"><span>周一</span><span></span><span>周三</span><span></span><span>周五</span><span></span><span></span></div>
@@ -7889,13 +8004,17 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
     </div>
     <div class="settings-content">
     <div class="next-settings-head">
-      <h2 id="nextSettingsTitle">基础</h2>
-      <p id="nextSettingsDesc">面板密码、语言、窗口和隐私声明。</p>
+      <div>
+        <h2 id="nextSettingsTitle">基础</h2>
+        <p id="nextSettingsDesc">面板密码、语言和显示偏好。</p>
+      </div>
+      <label class="field settings-jump">
+        <span class="field-label">跳转到设置项</span>
+        <select id="settingsSectionJump" data-native-select onchange="jumpToSettingsSection(this)"></select>
+      </label>
     </div>
 
-    <!-- 左侧导航由 initPageNav() 扫描本页的 section 自动生成，
-         增删区块无需同步改动这里。 -->
-    <section data-cat="access">
+    <section data-settings-section="basic">
       <h2>面板访问密码 <em id="setPwdState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">用于打开本看板。默认密码为 <b>admin</b>，建议立即修改。</div>
       <div class="set-flex" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -7913,7 +8032,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </section>
 
-    <section data-cat="access">
+    <section data-settings-section="basic">
       <h2>界面语言 <em id="setUiLanguageState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         这里设置的是这台网关的实例默认语言；右上角语言按钮只覆盖当前浏览器，换端口、主机名或清掉站点数据后会回退到这个默认值。
@@ -7932,7 +8051,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </section>
 
-    <section data-cat="access">
+    <section data-settings-section="basic">
       <h2>顶部页签显示 <em id="setPagesState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         取消勾选可隐藏对应功能入口，勾选后恢复；偏好保存在本网关。「设置」入口固定保留。
@@ -7940,7 +8059,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <div class="set-flex" id="setPagesList" style="display:flex;flex-wrap:wrap;gap:8px 20px"></div>
     </section>
 
-    <section data-cat="access">
+    <section data-settings-section="basic">
       <h2>面板窗口限高 <em id="setWinMaxHeightState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         每个窗口（区块）超过这个高度时在窗口内部滚动，不再把整页拉长；滚动时标题行固定在窗口顶部。单位像素；填 0 表示不限。
@@ -7953,7 +8072,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </section>
 
-    <section id="sectionChannels" data-cat="access">
+    <section id="sectionChannels" data-settings-section="api">
       <h2>文本渠道</h2>
       <p class="set-desc">勾选要开放模型调用的渠道。各渠道的账号在「账号」页添加和维护，停用渠道会保留账号。</p>
       <div class="channel-settings-grid">
@@ -7964,10 +8083,13 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         <label class="channel-setting"><input type="checkbox" id="channelZhipu"><span>智谱编程套餐<code>zhipu/</code></span></label>
         <label class="channel-setting"><input type="checkbox" id="channelDeepSeek"><span>DeepSeek API<code>deepseek/</code></span></label>
       </div>
-      <button type="button" class="primary" id="saveChannelsBtn" onclick="saveChannels(this)" disabled>保存渠道</button>
+      <div class="channel-settings-actions">
+        <button type="button" class="primary" id="saveChannelsBtn" onclick="saveChannels(this)" disabled>保存渠道</button>
+        <a class="sec" href="/?tab=accounts" onclick="nextGo('accounts'); return false">管理账号</a>
+      </div>
     </section>
 
-    <section data-cat="access">
+    <section data-settings-section="api">
       <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">模型调用 API Key <em id="setKeyState"></em></h2>
@@ -8004,7 +8126,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <div id="deletedKeySection"></div>
     </section>
 
-    <section id="sectionLegacyRouting" data-cat="access">
+    <section id="sectionLegacyRouting" data-settings-section="api">
       <h2>旧客户端路由</h2>
       <p class="set-desc">默认上游用于不带 /v1 的旧文本路径。标准 /v1 请求按模型 ID 前缀自动选路。</p>
       <div class="set-row">
@@ -8013,7 +8135,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </section>
 
-    <section data-cat="network">
+    <section data-settings-section="api">
       <h2>CodeArts 高级参数 <em id="setCodeartsState"></em></h2>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
         <label style="display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px"
@@ -8049,7 +8171,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       </div>
     </section>
 
-    <section data-cat="network">
+    <section data-settings-section="api">
       <h2>出站 TLS 状态 <em id="setOutboundTlsState"></em></h2>
       <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
         默认 auto：优先使用随包 Go/uTLS 桥，不可用时自动回退 Python/OpenSSL。
@@ -8065,7 +8187,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <div id="setOutboundTlsWhen" style="font-size:11px;color:var(--dim);margin-top:10px"></div>
     </section>
 
-    <section data-cat="network">
+    <section data-settings-section="api">
       <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号代理槽 <em id="slotState"></em></h2>
@@ -8096,7 +8218,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
       <div id="slotDiscover"></div>
     </section>
 
-    <section data-cat="limits">
+    <section data-settings-section="api">
       <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号限额 <em id="setLimitsState"></em></h2>
@@ -8205,7 +8327,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
     </section>
 
 
-      <section data-cat="system">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型价格估算 <em id="setPricingEnabledState"></em></h2>
@@ -8251,7 +8373,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型别名开关 <em id="setModelAliasesEnabledState"></em></h2>
@@ -8269,7 +8391,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">启用 Anthropic Messages 接口 (Claude) <em id="setAnthropicMessagesState"></em></h2>
@@ -8290,7 +8412,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">思考等级挡位映射 <em id="setReasoningEffortMapState"></em></h2>
@@ -8308,7 +8430,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">按 API Key 过滤模型列表 <em id="setFilterModelsByKeyState"></em></h2>
@@ -8326,7 +8448,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">只列出可用模型 <em id="setModelsOnlyAvailableState"></em></h2>
@@ -8344,7 +8466,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="model">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">文本 / 媒体号池隔离 <em id="setPoolSeparationState"></em></h2>
@@ -8363,7 +8485,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="api">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">自动切换出站身份 <em id="setAutoSwitchState"></em></h2>
@@ -8396,7 +8518,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="basic">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">数据用途声明 <em id="setPrivateDataState"></em></h2>
@@ -8418,7 +8540,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="api">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">出站身份版本号 <em id="setIdentityVersionsState"></em></h2>
@@ -8471,7 +8593,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="api">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">设备 Token 文件 <em id="setDeviceTokenState"></em></h2>
@@ -8492,7 +8614,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="api">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">桌面 chat 兼容头 <em id="setDesktopChatCompatState"></em></h2>
@@ -8510,7 +8632,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="tasks">
+      <section data-settings-section="automation">
         <h2>国内版加油站签到</h2>
         <p class="set-desc">每个账号在上一个完成后随机等一段时间再签到，第一个账号也会延时。</p>
         <form onsubmit="saveBuddyCheckinSchedule(event)">
@@ -8529,7 +8651,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </form>
       </section>
 
-      <section data-cat="tasks">
+      <section data-settings-section="automation">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">国际版每日活跃打卡 <em id="setDailyChatWebState"></em></h2>
@@ -8677,7 +8799,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="tasks">
+      <section data-settings-section="automation">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">全局提示词 <em id="setGlobalPromptState"></em></h2>
@@ -8700,7 +8822,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="tasks">
+      <section data-settings-section="automation">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">本地网络工具 <em id="setLocalWebToolsState"></em></h2>
@@ -8721,7 +8843,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="automation">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">网页工具网关 <em id="setWebGatewayState"></em></h2>
@@ -8802,7 +8924,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="automation">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">剩余用量优先调度 <em id="setRemainingPriorityState"></em></h2>
@@ -8823,7 +8945,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="api">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">跨出口回退（国际版 → 国内版） <em id="setRealmFallbackState"></em></h2>
@@ -8844,7 +8966,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型额度窗口探针 <em id="setWindowProbeState"></em></h2>
@@ -8865,7 +8987,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="network">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">出口级瞬时失败退避 <em id="setEgressBackoffState"></em></h2>
@@ -8882,7 +9004,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
           </div>
         </div>
       </section>
-      <section data-cat="stability">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">风控连坐暂停保护 <em id="setRestrictionHoldState"></em></h2>
@@ -8904,7 +9026,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">模型额度定时主动查询 <em id="setQuotaScanState"></em></h2>
@@ -8929,7 +9051,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         <div id="quotaScanState" style="margin-top:12px"></div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">用量聚合保留窗口 <em id="setUsageKeepState"></em></h2>
@@ -8956,13 +9078,13 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
           </div>
         </div>
       </section>
-      <section data-cat="limits">
+      <section data-settings-section="stability">
         <h2>单请求体上限</h2>
         <div style="font-size:12px;color:var(--dim);margin:8px 0">超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。</div>
         <input id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px"> MB
         <button onclick="saveMaxPayload(this)">保存</button>
       </section>
-      <section data-cat="limits">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">上游响应头超时 <em id="setHeaderTimeoutState"></em></h2>
@@ -8983,7 +9105,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="limits">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">账号级并发上限 <em id="setAccountConcurrentState"></em></h2>
@@ -9010,7 +9132,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="models">
+      <section data-settings-section="stability">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">更稳的会话粘滞键 <span class="help-mark" role="button" tabindex="0" aria-label="功能说明" onclick="toggleHelpDetail('affinityStableKeyHelp', event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleHelpDetail('affinityStableKeyHelp', event);}">!</span> <em id="setAffinityStableKeyState"></em></h2>
@@ -9030,7 +9152,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="system">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">日志落库 <em id="setLogDbState"></em></h2>
@@ -9067,7 +9189,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="system">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">统计时区 <em id="setTzState"></em></h2>
@@ -9087,7 +9209,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="system">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">更新 <em id="setUpdateState"></em></h2>
@@ -9152,7 +9274,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         </div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="system">
         <div class="set-flex" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
           <div>
             <h2 style="margin:0">版本回退 <em id="setRollbackState"></em></h2>
@@ -9175,7 +9297,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
         <div id="setRollbackHint" style="font-size:12px;color:var(--dim);margin-top:8px"></div>
       </section>
 
-      <section data-cat="system">
+      <section data-settings-section="system">
         <h2>运行信息</h2>
       <table>
         <tbody>
@@ -9262,12 +9384,12 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   <div id="pageAgents" class="main-page">
     <div class="page-head">
       <div class="realm-switch" id="agentsRealmSwitch" role="group" aria-label="按上游出口查看">
-        <button type="button" data-realm="intl" onclick="switchViewRealm('intl')">WorkBuddy 国际版</button>
-        <button type="button" data-realm="cn" onclick="switchViewRealm('cn')">WorkBuddy 国内版</button>
-        <button type="button" data-realm="minimax" onclick="switchViewRealm('minimax')" hidden>MiniMax</button>
-        <button type="button" data-realm="codearts" onclick="switchViewRealm('codearts')" hidden>CodeArts</button>
-        <button type="button" data-realm="zhipu" onclick="switchViewRealm('zhipu')" hidden>智谱编程套餐</button>
-        <button type="button" data-realm="deepseek" onclick="switchViewRealm('deepseek')" hidden>DeepSeek API</button>
+        <button type="button" data-realm="intl" onclick="switchViewRealm('intl')" aria-pressed="false">WorkBuddy 国际版</button>
+        <button type="button" data-realm="cn" onclick="switchViewRealm('cn')" aria-pressed="false">WorkBuddy 国内版</button>
+        <button type="button" data-realm="minimax" onclick="switchViewRealm('minimax')" aria-pressed="false" hidden>MiniMax</button>
+        <button type="button" data-realm="codearts" onclick="switchViewRealm('codearts')" aria-pressed="false" hidden>CodeArts</button>
+        <button type="button" data-realm="zhipu" onclick="switchViewRealm('zhipu')" aria-pressed="false" hidden>智谱编程套餐</button>
+        <button type="button" data-realm="deepseek" onclick="switchViewRealm('deepseek')" aria-pressed="false" hidden>DeepSeek API</button>
       </div>
     </div>
 
@@ -9385,7 +9507,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
     </div><!-- /logs-workspace -->
   </div>
 
-  <footer>每 5 秒自动刷新 · 数据来自本机反代 <span class="mono" id="logfile"></span></footer>
+  <footer>用量日志 <span class="mono" id="logfile"></span></footer>
 </main>
     </div><!-- /nextContent -->
   </div><!-- /nextMain -->
@@ -9453,31 +9575,25 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head > .r
   </div>
 </div>
 
-<!-- 请求失败详情：点结果列的「失败 / 上游中断 / 客户端取消」徽章展开。
-     usage 行里能看到的都摆出来；上游原话整段可选中、可复制（落盘时已截断
-     200 字，弹窗里也写明，免得以为网关把错误吃掉了）。 -->
-<div class="modal-mask" id="recentFailModal" onclick="if(event.target===this) closeRecentFailDetail()">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="recentFailTitle"
-       style="width:min(680px,94vw);max-height:90vh;display:flex;flex-direction:column">
+<div class="modal-mask" id="recentFailModal" onclick="if(event.target===this) closeRecentFailDetail()" onkeydown="handleRecentFailKeys(event)">
+  <div class="modal request-detail" role="dialog" aria-modal="true" aria-labelledby="recentFailTitle">
     <div class="modal-hd">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div class="request-detail-heading">
         <h2 id="recentFailTitle">请求失败详情</h2>
-        <em id="recentFailBadge" style="font-style:normal"></em>
+        <span id="recentFailBadge"></span>
       </div>
-      <button class="modal-x" onclick="closeRecentFailDetail()" aria-label="关闭">×</button>
+      <button type="button" class="modal-x" id="recentFailClose" onclick="closeRecentFailDetail()" aria-label="关闭">×</button>
     </div>
-    <div class="modal-bd" style="overflow-y:auto;flex:1">
-      <div id="recentFailMeta"></div>
-      <div style="margin-top:14px">
-        <div style="font-size:12px;color:var(--dim);margin-bottom:6px">上游返回 / 网关记录（最多 200 字）</div>
-        <pre id="recentFailMsg" style="white-space:pre-wrap;word-break:break-word;background:var(--panel2);
-          border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0;
-          font-size:12px;line-height:1.6;max-height:320px;overflow:auto"></pre>
+    <div class="modal-bd request-detail-body">
+      <div class="request-detail-error">
+        <h3>失败原因</h3>
+        <pre id="recentFailMsg"></pre>
       </div>
+      <dl id="recentFailMeta" class="request-detail-fields"></dl>
     </div>
     <div class="modal-ft">
-      <button class="sec" id="recentFailCopy" onclick="copyRecentFailDetail(this)">复制</button>
-      <button onclick="closeRecentFailDetail()">关闭</button>
+      <button type="button" class="sec" id="recentFailCopy" onclick="copyRecentFailDetail(this)">复制详情</button>
+      <button type="button" onclick="closeRecentFailDetail()">关闭</button>
     </div>
   </div>
 </div>
@@ -9971,7 +10087,6 @@ async function pollLogin(){
 
 window.ACTIVE_GATEWAY_REALM = "intl";
 window.VIEW_REALM = "intl";
-window.REALM_FILTER = "all";
 window.MODELS_DATA = [];
 window.ACCOUNTS = [];
 /* 对外名称表（模型 ID → 对外名称），来自 /settings 的 model_aliases。
@@ -9987,12 +10102,9 @@ function updateUI(){
     window.VIEW_REALM = view;
     if(PANEL_READY) renderAccounts(true);
   }
-  const isWorkBuddyView = view === 'intl' || view === 'cn';
-  const accountTabs = {intl: 'accountsRealmIntl', cn: 'accountsRealmCn',
-    minimax: 'accountsRealmMiniMax', codearts: 'accountsRealmCodearts',
-    zhipu: 'accountsRealmZhipu', deepseek: 'accountsRealmDeepSeek'};
-  Object.entries(accountTabs).forEach(([realm, id]) => {
-    const tab = document.getElementById(id);
+  const isWorkBuddyView = channelDefinition(view)?.adapter === 'workbuddy';
+  CHANNEL_DEFINITIONS.forEach(({realm, control}) => {
+    const tab = document.getElementById('accountsRealm' + control);
     if(!tab) return;
     tab.hidden = !channelEnabled(realm);
     tab.classList.toggle('active', view === realm);
@@ -10017,7 +10129,6 @@ function updateUI(){
   if(btnCheckin) btnCheckin.style.display = (window.VIEW_REALM === "cn" ? "inline-block" : "none");
   const btnDailyChat = document.getElementById("btnDailyChat");
   if(btnDailyChat) btnDailyChat.style.display = (window.VIEW_REALM === "intl" ? "inline-block" : "none");
-  // btnDailyChatWeb 不上屏（见按钮上的注释），所以这里不再按视图显隐它。
 
   // 左侧卡片账号数与积分统计：大数字是「总剩余」（含停用账号），副行的
   // 「可用」只算 isAcctActive（启用且未触发保留/限额护栏）的账号——与旁边
@@ -10096,46 +10207,41 @@ function updateUI(){
 // 出来，第一次 loadAccounts() 会画。
 function setViewRealm(r){
   window.VIEW_REALM = r;
-  renderDisabled();
+  if(currentMainTab === 'accounts' && channelDefinition(r)?.adapter === 'workbuddy') renderAccounts();
+  else renderDisabled();
 }
 
 async function switchViewRealm(r){
   if(window.VIEW_REALM === r || !channelEnabled(r)) return;
   setViewRealm(r);
   window.updateUI();
-  // 智能体页的模型目录跟着视图走（见 agentRequestRealm）：换了版本就把下拉框
-  // 重取一次，否则切到国际版后它还在列上一次（国内版）的目录。不 await——
-  // 它要 import wb_agents 并探测本机客户端，比其它接口慢得多。
-  if(typeof loadAgents === 'function') loadAgents();
-  if(r === "codearts"){
-    // CodeArts 没有 WorkBuddy 的账号池/成长任务/调度器，别拿空数据去刷那些接口。
-    await Promise.all([loadCodeartsOverview(true), loadModels(),
-                       loadAnalytics(), refresh()]);
-    return;
+  if(currentMainTab === 'agents') return loadAgents();
+  if(currentMainTab === 'gateway') return loadModels();
+  // WorkBuddy 的两个地区共用已加载的账号列表。CodeArts 使用独立账号池。
+  if(currentMainTab === 'accounts' && channelDefinition(r)?.adapter === 'codearts'){
+    return loadCodeartsOverview();
   }
-  if(r === 'minimax' || API_TEXT_CHANNELS.includes(r)){
-    await Promise.all([loadModels(), loadAnalytics(), refresh()]);
-    return;
-  }
-  // 并行发起，不要逐个 await：国内版的成长任务一次要约 2 秒（上游两个接口），
-  // 串行排队时后面那些毫秒级的用量接口全被它堵着，切过去看着就是"过几秒才刷新"。
-  await Promise.all([loadAccounts(), loadModels(), loadGrowthTasks(),
-                     loadSchedulerStatus(), loadAnalytics(), refresh()]);
 };
 
 function realmLabel(r){
-  return {all: '全部请求', intl: '国际版', cn: '国内版', minimax: 'MiniMax', codearts: 'CodeArts',
-    zhipu: '智谱编程套餐', deepseek: 'DeepSeek API'}[r] || '国际版';
+  return r === 'all' ? '全部请求' : (channelDefinition(r)?.short_label || '国际版');
 }
 
-const API_TEXT_CHANNELS = ['zhipu', 'deepseek'];
-const CHANNEL_INPUTS = {intl: 'channelIntl', cn: 'channelCn', minimax: 'channelMiniMax', codearts: 'channelCodearts',
-  zhipu: 'channelZhipu', deepseek: 'channelDeepSeek'};
+const CHANNEL_DEFINITIONS = [{"realm": "intl", "route_id": "wb-intl", "label": "WorkBuddy 国际版", "short_label": "国际版", "adapter": "workbuddy", "billing": "credits", "control": "Intl", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "cn", "route_id": "wb-cn", "label": "WorkBuddy 国内版", "short_label": "国内版", "adapter": "workbuddy", "billing": "credits", "control": "Cn", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "minimax", "route_id": "minimax", "label": "MiniMax", "short_label": "MiniMax", "adapter": "minimax", "billing": "subscription", "control": "MiniMax", "settings_default": false, "api_catalog": true, "account_help": "", "quota_url": "", "balance": false}, {"realm": "codearts", "route_id": "codearts", "label": "CodeArts", "short_label": "CodeArts", "adapter": "codearts", "billing": "credits", "control": "Codearts", "settings_default": false, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "zhipu", "route_id": "zhipu", "label": "智谱编程套餐", "short_label": "智谱编程套餐", "adapter": "api_key", "billing": "subscription", "control": "Zhipu", "settings_default": false, "api_catalog": true, "account_help": "使用智谱中国站个人或团队编程套餐的 API Key。", "quota_url": "https://www.bigmodel.cn/coding-plan/personal/usage", "balance": false}, {"realm": "deepseek", "route_id": "deepseek", "label": "DeepSeek API", "short_label": "DeepSeek API", "adapter": "api_key", "billing": "metered", "control": "DeepSeek", "settings_default": false, "api_catalog": true, "account_help": "使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。", "quota_url": "", "balance": true}];
+const CHANNEL_BY_REALM = new Map(CHANNEL_DEFINITIONS.map(channel => [channel.realm, channel]));
+const CHANNEL_BY_ROUTE = new Map(CHANNEL_DEFINITIONS.map(channel => [channel.route_id, channel]));
+const API_TEXT_CHANNELS = CHANNEL_DEFINITIONS.filter(channel => channel.adapter === 'api_key').map(channel => channel.realm);
+const CHANNEL_INPUTS = Object.fromEntries(CHANNEL_DEFINITIONS.map(channel => [channel.realm, 'channel' + channel.control]));
+const DEFAULT_TEXT_CHANNELS = CHANNEL_DEFINITIONS.filter(channel => channel.settings_default).map(channel => channel.realm);
+
+function channelDefinition(realm){
+  return CHANNEL_BY_REALM.get(realm);
+}
 
 function channelEnabled(realm){
   return window.CHANNEL_STATES
     ? window.CHANNEL_STATES[realm] === true
-    : (window.REALM_OPTIONS || ['intl', 'cn']).includes(realm);
+    : (window.REALM_OPTIONS || DEFAULT_TEXT_CHANNELS).includes(realm);
 }
 
 function renderChannelSettings(channels){
@@ -10160,8 +10266,6 @@ async function saveChannels(button){
     renderCodeartsSettings(result.codearts);
     await refreshActiveRealm();
     window.updateUI();
-    if(channelEnabled('codearts')) loadCodeartsOverview(true);
-    refresh();
     toast(result.warning || '渠道设置已保存', result.warning ? 'warn' : 'ok');
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
@@ -10173,10 +10277,12 @@ async function saveChannels(button){
 function addChannelAccount(){
   const realm = window.VIEW_REALM;
   if(!channelEnabled(realm)) return;
-  if(realm === 'minimax') return editMiniMaxAccount();
-  if(API_TEXT_CHANNELS.includes(realm)) return editApiChannelAccount();
-  if(realm === 'codearts') return openCodeartsOauthModal();
-  return openLoginModal(realm);
+  switch(channelDefinition(realm)?.adapter){
+    case 'minimax': return editMiniMaxAccount();
+    case 'api_key': return editApiChannelAccount();
+    case 'codearts': return openCodeartsOauthModal();
+    case 'workbuddy': return openLoginModal(realm);
+  }
 }
 
 function preferredChannel(realm){
@@ -10193,9 +10299,8 @@ function runtimeRealmAvailable(realm){
 
 function syncRuntimeScope(){
   if(!runtimeRealmAvailable(RUNTIME_REALM)) RUNTIME_REALM = 'all';
-  const controls = {all: 'runtimeAll', intl: 'tabIntl', cn: 'tabCn', minimax: 'tabMiniMax', codearts: 'tabCodearts',
-    zhipu: 'tabZhipu', deepseek: 'tabDeepSeek'};
-  Object.entries(controls).forEach(([realm, id]) => {
+  const controls = [['all', 'runtimeAll']].concat(CHANNEL_DEFINITIONS.map(({realm, control}) => [realm, 'tab' + control]));
+  controls.forEach(([realm, id]) => {
     const button = document.getElementById(id);
     if(!button) return;
     const selected = RUNTIME_REALM === realm;
@@ -10209,15 +10314,15 @@ function syncRuntimeScope(){
   if(scope) scope.textContent = label + ' · 累计用量';
   const recentTag = document.getElementById('recentRealmTag');
   if(recentTag) recentTag.textContent = '（' + label + '）';
-  const scheduler = document.getElementById('runtimeScheduler');
-  if(scheduler) scheduler.hidden = !['all', 'intl', 'cn'].includes(RUNTIME_REALM);
 }
 
 async function switchRuntimeRealm(realm){
   if(RUNTIME_REALM === realm || !runtimeRealmAvailable(realm)) return;
   RUNTIME_REALM = realm;
   RECENT_PAGE = 1;
+  resetRecentHistory();
   Object.assign(RECENT_FILTERS, {account: '', model: '', key: ''});
+  Object.values(RECENT_OPTIONS).forEach(options => options.clear());
   RECENT_RENDER = null;
   lastRecentFp = '';
   closeRecentFailDetail();
@@ -10234,7 +10339,7 @@ async function switchRuntimeRealm(realm){
     url.searchParams.set('scope', realm);
     history.replaceState(null, '', url.toString());
   } catch(e){}
-  await Promise.all([refresh(), ['all', 'intl', 'cn'].includes(realm) && loadSchedulerStatus()]);
+  await refresh();
 }
 
 function renderLegacyRoutingSetting(){
@@ -10677,14 +10782,15 @@ async function toggleMiniMaxModel(button){
 }
 
 function renderApiChannelAccounts(realm, force = false){
-  for(const [channel, id] of [['zhipu', 'tabZhipuAccounts'], ['deepseek', 'tabDeepSeekAccounts']]){
+  for(const channel of API_TEXT_CHANNELS){
     const accounts = window.API_CHANNEL_ACCOUNTS?.[channel] || [];
-    const count = document.getElementById(id);
+    const count = document.getElementById('tab' + channelDefinition(channel).control + 'Accounts');
     if(count) count.textContent = accounts.filter(account => account.enabled).length + ' / ' + accounts.length;
   }
   const section = document.getElementById('apiChannelAccountsSection');
   if(!section) return;
-  section.hidden = !API_TEXT_CHANNELS.includes(realm);
+  const channel = channelDefinition(realm);
+  section.hidden = channel?.adapter !== 'api_key';
   if(!force && section.dataset.channel === realm) return;
   section.dataset.channel = realm;
   const form = document.getElementById('apiChannelAccountForm');
@@ -10694,16 +10800,16 @@ function renderApiChannelAccounts(realm, force = false){
   }
   if(section.hidden) return;
   document.getElementById('apiChannelAccountTitle').textContent = realmLabel(realm) + ' 账号';
-  document.getElementById('apiChannelAccountHelp').textContent = realm === 'zhipu'
-    ? '使用智谱中国站个人或团队编程套餐的 API Key。'
-    : '使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。';
-  document.getElementById('zhipuPlanUsageLink').hidden = realm !== 'zhipu';
+  document.getElementById('apiChannelAccountHelp').textContent = channel.account_help;
+  const quota = document.getElementById('apiChannelQuotaLink');
+  quota.hidden = !channel.quota_url;
+  if(channel.quota_url) quota.href = channel.quota_url;
   const accounts = window.API_CHANNEL_ACCOUNTS?.[realm] || [];
   document.getElementById('apiChannelAccountRows').innerHTML = accounts.map(account => {
     const state = account.enabled ? '<span class="badge ok">已启用</span>' : '<span class="badge off">已停用</span>';
     return '<div class="minimax-account-row" data-api-channel-uid="' + esc(account.uid) + '">'
       + '<div><b>' + esc(account.name) + '</b> ' + state + '</div><div class="sec-tools">'
-      + (realm === 'deepseek' ? '<button type="button" class="sec mini" onclick="loadDeepSeekBalance(this)">查询余额</button>' : '')
+      + (channel.balance ? '<button type="button" class="sec mini" onclick="loadApiChannelBalance(this)">查询余额</button>' : '')
       + '<button type="button" class="sec mini" onclick="editApiChannelAccount(this.closest(\'[data-api-channel-uid]\').dataset.apiChannelUid)">编辑</button>'
       + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
       + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, true)">删除</button></div>'
@@ -10769,14 +10875,15 @@ async function changeApiChannelAccount(button, remove){
   }
 }
 
-async function loadDeepSeekBalance(button){
+async function loadApiChannelBalance(button){
   const row = button.closest('[data-api-channel-uid]');
   const status = row.querySelector('[role="status"]');
   button.disabled = true;
   status.hidden = false;
   status.textContent = '查询中…';
   try{
-    const data = await getJSON('/panel/deepseek/balance?uid=' + encodeURIComponent(row.dataset.apiChannelUid));
+    const query = new URLSearchParams({channel: window.VIEW_REALM, uid: row.dataset.apiChannelUid});
+    const data = await getJSON('/panel/channel-balance?' + query);
     const amounts = (data.balances || []).map(balance => balance.currency + ' ' + balance.total_balance);
     status.textContent = amounts.join(' · ') || '暂无余额数据';
   }catch(error){
@@ -10873,7 +10980,6 @@ async function initRealm(){
   const limitFromUrl = query.get('limit');
   if(limitFromUrl && [10, 20, 50, 100].includes(parseInt(limitFromUrl, 10))) RECENT_LIMIT = parseInt(limitFromUrl, 10);
   window.updateUI();
-  if(runtimeRealmAvailable('codearts') || window.VIEW_REALM === 'codearts') loadCodeartsOverview(true);
 }
 
 async function refreshModelCatalog(btn){
@@ -10881,12 +10987,12 @@ async function refreshModelCatalog(btn){
   // 只刷当前视图版本——这张表显示的是哪个版本，刷新按钮就只拉哪个版本，绝
   // 不跨区（服务端会挑该版本自己的账号发请求）。完成后立即重载表格。
   const view = window.VIEW_REALM;
-  if(view === 'minimax' || API_TEXT_CHANNELS.includes(view)){
+  if(channelDefinition(view)?.api_catalog){
     const prevText = btn ? btn.textContent : '';
     if(btn){ btn.disabled = true; btn.textContent = '刷新中…'; }
     try{
       const data = await loadModels(true);
-      if(data?.catalog && !data.catalog.stale && (data.catalog.fetched_at || view === 'zhipu')){
+      if(data?.catalog && !data.catalog.stale && data.data?.length){
         toast(realmLabel(view) + ' 模型清单已更新', 'ok');
       }else{
         toast(realmLabel(view) + ' 官方目录暂不可用', 'warn');
@@ -10951,7 +11057,7 @@ async function loadModels(forceRefresh = false){
     }
     return;
   }
-  const isApiCatalog = realm === 'minimax' || API_TEXT_CHANNELS.includes(realm);
+  const isApiCatalog = channelDefinition(realm)?.api_catalog;
   const unified = isApiCatalog ? null
     : getJSON('/v1/models').then(catalogue => catalogue.data || []).catch(() => []);
   try{
@@ -11298,7 +11404,8 @@ function renderModelsSourceLine(meta){
   if(API_TEXT_CHANNELS.includes(meta.source)){
     el.classList.add(meta.stale ? 'is-warn' : 'is-ok');
     el.title = '';
-    const origin = meta.source === 'zhipu' ? '智谱官方套餐模型清单' : 'DeepSeek 官方 API 模型目录';
+    const provider = channelDefinition(meta.source);
+    const origin = provider.label + ' · 官方模型清单';
     const status = meta.stale ? (at ? ' · 使用上次同步目录 ' + at : ' · 暂不可用') : (at ? ' · 已同步 ' + at : '');
     el.innerHTML = '<b>' + esc(origin + status) + '</b>' + (meta.docs_url
       ? ' <a href="' + esc(meta.docs_url) + '" target="_blank" rel="noopener noreferrer">官方模型规格</a>' : '');
@@ -11357,7 +11464,7 @@ function externalNamesFor(id){
 function modelMapCell(m){
   const id = String((m && m.id) || '');
   // 别名开关关着时整列不出现（表头也一起隐藏），单元格本身不再单独兜底。
-  if(window.MODEL_ALIASES_ENABLED !== true || ['minimax', ...API_TEXT_CHANNELS].includes(window.VIEW_REALM)){
+  if(window.MODEL_ALIASES_ENABLED !== true || channelDefinition(window.VIEW_REALM)?.api_catalog){
     return '<td style="text-align:left" class="model-map-cell" data-label="对外名称" hidden></td>';
   }
   const names = externalNamesFor(id);
@@ -11423,7 +11530,7 @@ function renderAvailableModels(){
   if(miniMaxHint) miniMaxHint.hidden = realm !== 'minimax';
   // 「对外名称」列只在模型别名开关打开时出现：开关关着时别名既不进 /models
   // 也不改写请求，留着这一列只会让人以为填了没生效。表头与每行单元格一起显隐。
-  const aliasOn = window.MODEL_ALIASES_ENABLED === true && !['minimax', ...API_TEXT_CHANNELS].includes(realm);
+  const aliasOn = window.MODEL_ALIASES_ENABLED === true && !channelDefinition(realm)?.api_catalog;
   const columns = aliasOn ? 9 : 8;
   const aliasTh = document.getElementById('modelAliasTh');
   if(aliasTh) aliasTh.style.display = aliasOn ? '' : 'none';
@@ -11453,7 +11560,7 @@ function renderAvailableModels(){
     //    上游一旦调价面板会继续宣传免费；cn 的夜间注记在 credits 缺失时还会
     //    兜底显示写死的 0.79x。现在取不到就不显示数字。
     const isMiniMax = m.route_id === 'minimax';
-    const billing = (isMiniMax || m.route_id === 'zhipu') ? '官方套餐' : (m.route_id === 'deepseek' ? '按量计费' : '');
+    const billing = {subscription: '官方套餐', metered: '按量计费'}[CHANNEL_BY_ROUTE.get(m.route_id)?.billing];
     let credBadge = billing ? '<span class="badge">' + billing + '</span>' : '-';
     const credText = (m.credits == null ? '' : String(m.credits)).trim();
 
@@ -12381,14 +12488,10 @@ async function loadSchedulerStatus(){
     const dot = document.getElementById("schedDot");
     const txt = document.getElementById("schedStatusText");
     const times = document.getElementById("schedTimes");
-    const btn = document.getElementById("btnToggleSched");
-    const btnTrig = document.getElementById("btnTriggerSched");
+    const toggle = document.getElementById('nextSchedSwitch');
 
     if(dot) dot.className = s.enabled ? 'dot' : 'dot off';
-    const modeText = RUNTIME_REALM === 'all' ? 'WorkBuddy 调度' : (RUNTIME_REALM === 'intl')
-      ? (s.mode_intl || '账号 Token 自动保活与凭证常驻 (每日 22:00 集中巡检)')
-      : (s.mode_cn || s.mode || '整点排程');
-    if(txt) txt.textContent = s.enabled ? ('运行中 · ' + modeText) : '已暂停';
+    if(txt) txt.textContent = s.enabled ? '运行中' : '已暂停';
     if(times){
       let line = '上次: ' + (s.last_run_time || '-') + ' · 下次: ' + (s.next_run_time || '-');
       // 待触发的模型额度窗口：探针会在这些时刻到点时自动发请求，看不到就成了黑盒。
@@ -12410,8 +12513,10 @@ async function loadSchedulerStatus(){
       }
       times.textContent = line;
     }
-    if(btn) btn.textContent = s.enabled ? '暂停调度' : '启用调度';
-    if(btnTrig) btnTrig.textContent = '立即巡检保活';
+    if(toggle){
+      toggle.setAttribute('aria-checked', String(!!s.enabled));
+      toggle.disabled = false;
+    }
   }catch(e){}
 }
 
@@ -12420,11 +12525,11 @@ async function triggerSchedulerNow(btn){
   try{
     const r = await postJSON("/scheduler/trigger", {});
     toast(r.msg || "已触发巡检保活", "ok");
-    setTimeout(loadSchedulerStatus, 2000);
+    pollDashboardStatus();
   }catch(e){
     toast("触发失败: " + e.message, "bad");
   }finally{
-    if(btn){ btn.disabled = false; btn.textContent = (window.VIEW_REALM === 'intl') ? '立即保活刷新' : '立即巡检保活'; }
+    if(btn){ btn.disabled = false; btn.textContent = '立即巡检保活'; }
   }
 }
 
@@ -12439,13 +12544,6 @@ async function toggleScheduler(btn){
   }finally{
     if(btn){ btn.disabled = false; }
   }
-}
-function filterRealm(m){
-  REALM_FILTER = m;
-  document.getElementById("fltAll").className = m === "all" ? "active" : "";
-  document.getElementById("fltIntl").className = m === "intl" ? "active" : "";
-  document.getElementById("fltCn").className = m === "cn" ? "active" : "";
-  renderAccounts();
 }
 async function doCheckin(btn){
   btn.disabled = true; const ot = btn.textContent; btn.textContent = "签到中...";
@@ -12524,25 +12622,6 @@ async function doDailyChatPending(btn){
     return ok;
   }catch(e){ toast("未活跃打卡失败: " + e.message, "bad"); return false; }
   finally { if(btn){ btn.disabled = false; btn.textContent = ot; } }
-}
-
-/* 网页通道打卡：只建网页端会话（官方每日活跃只认网页端对话）。
- * 会真的起一次任务，所以先确认一次。 */
-async function doDailyChatWeb(btn){
-  if(!confirm('将为每个已启用的国际版账号各建一个网页端会话。\n\n这会真的起一次任务，用于计入官方「每日活跃」；活跃走免费模型（0.00x）。继续？')) return;
-  btn.disabled = true; const ot = btn.textContent; btn.textContent = "打卡中...";
-  try {
-    const r = await postJSON("/accounts/daily-chat-web", {});
-    const res = r.results || [];
-    if(!res.length) toast("未发现国际版账号", "warn");
-    else {
-      const summary = res.map(x => (x.nickname||x.uid.slice(0,6)) + ": " + (x.ok ? ("已建会话 " + (x.conversation||"")) : (x.error||"失败"))).join("；");
-      toast("网页通道打卡: " + summary, res.some(x => x.ok) ? "ok" : "warn");
-    }
-    await refreshActiveRealm(); window.updateUI(); loadAccounts(); loadModels();
-    refreshActivityBoardOnTasks();
-  }catch(e){ toast("网页通道打卡失败: " + e.message, "bad"); }
-  finally { btn.disabled = false; btn.textContent = ot; }
 }
 
 const fmt = n => (n ?? 0).toLocaleString('en-US');
@@ -12859,14 +12938,13 @@ function applyTableSort(id, rootEl){
   return kinds;
 }
 
-/* 扫一遍页面上所有数据表，把排序接上。挂在每 5 秒那条轮询上，新加一张表只要带
-   id 就自动可排——不必在它的 render 函数里再写一行 applyTableSort。
+/* 为可见页的数据表接上排序，新表只要带 id 就能加入。
 
    「带 id」这条把非数据表挡在外面：设置页的护栏表单、运行信息 / 其他客户端的 KV
    列表都没有 id（它们本来也不是能按列比大小的东西）。 */
-function applyAllTableSorts(){
-  if(!document.querySelectorAll) return;
-  Array.from(document.querySelectorAll('table')).forEach(t => {
+function applyAllTableSorts(root = document){
+  if(!root?.querySelectorAll) return;
+  Array.from(root.querySelectorAll('table')).forEach(t => {
     const id = sortTableId(t);
     if(id) applyTableSort(id);
   });
@@ -13484,43 +13562,17 @@ function activityStatusOf(a){
 function activityStatusChip(a){
   const status = activityStatusOf(a);
   const uidAttr = esc(String((a && a.uid) || '').replace(/[^\w.@-]/g, ''));
-  if(!status.isCn){
-    const cls = status.kind === 'ok' ? 'badge ok'
-              : status.kind === 'failed' ? 'badge bad'
-              : status.kind === 'done' ? 'badge ok' : 'badge off';
-    const tip = status.kind === 'none'
-      ? status.label + '：今天还没有记录（没有记录不等于失败）'
-      : (status.label + '：' + status.state
-         + (status.at ? ' · ' + status.at : '')
-         + (status.message ? ' · ' + status.message : ''));
-    return '<span class="' + cls + ' st act-link" title="' + esc(tip) + '"'
+  const item = (label, activity) => {
+    const kind = activity.kind === 'failed' ? 'bad' : (activity.kind === 'none' ? 'off' : 'ok');
+    const tip = [label + '：' + activity.state, activity.at, activity.message].filter(Boolean).join(' · ');
+    return '<button type="button" class="act-link" title="' + esc(tip) + '"'
       + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-      + esc(status.label + ' · ' + status.state) + '</span>';
-  }
-
-  // 国内版双徽章渲染：主徽章保持「今日签到 · 成功/失败/已完成/无记录」，保证历史兼容；副徽章标明「成长计划」连登状态
-  const mainStatus = (status.gas.kind === 'ok') ? {cls: 'badge ok', text: '今日签到 · 成功', tip: status.gas.message}
-                   : (status.gas.kind === 'failed') ? {cls: 'badge bad', text: '今日签到 · 失败', tip: status.gas.message}
-                   : (status.gas.kind === 'done') ? {cls: 'badge ok', text: '今日签到 · 已完成', tip: ''}
-                   : {cls: 'badge off', text: '今日签到 · 无记录', tip: '今天还没有记录'};
-
-  const gasTip = 'Buddy加油站领取：' + (status.gas.state === '已领' ? '今日已领' : status.gas.state)
-               + (status.gas.at ? ' · ' + status.gas.at : '')
-               + (mainStatus.tip ? ' · ' + mainStatus.tip : '');
-
-  const stkCls = (status.streak.kind === 'done') ? 'badge ok' : 'badge off';
-  const stkTip = '成长计划连登活跃：' + status.streak.state
-               + (status.streak.at ? ' · ' + status.streak.at : '');
-
-  return '<div class="act-stack">'
-    + '<span class="' + mainStatus.cls + ' st act-link" title="' + esc(gasTip) + '"'
-    + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('Buddy 加油站 · ' + status.gas.state) + '</span>'
-    + '<span class="' + stkCls + ' st act-link" title="' + esc(stkTip) + '"'
-    + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('成长计划 · ' + (status.streak.kind === 'done' ? '已签到' : '无本地记录')) + '</span>'
-    + '</div>'
-    + '<span style="display:none">' + esc(mainStatus.text) + '</span>';
+      + '<span class="act-label">' + esc(label) + '</span>'
+      + '<span class="badge ' + kind + ' act-state">' + esc(activity.state) + '</span></button>';
+  };
+  return '<div class="act-stack">' + (status.isCn
+    ? item('Buddy 加油站', status.gas) + item('成长计划', status.streak)
+    : item(status.label, status)) + '</div>';
 }
 
 // 今天的事件，按 uid 建表。rows 是最新在前，所以第一次见到的就是最近一次。
@@ -13880,11 +13932,11 @@ function accountRow(a){
        + '<div class="credit-main"><b>' + fmt(cred.remain) + '</b>'
        + '<span class="credit-total">/ ' + fmt(cred.size) + '</span></div>'
        + '<div class="credit-meta">' + expBadge
-       + '<span class="acct-link" onclick="openCreditsDetail(&quot;' + uidAttr + '&quot;)" title="点击查看积分与套餐明细">明细</span></div>'
+       + '<button type="button" class="acct-link" onclick="openCreditsDetail(&quot;' + uidAttr + '&quot;)" title="点击查看积分与套餐明细">明细</button></div>'
        + '</div>')
     : ('<div class="credit-stack">'
        + '<div class="credit-main"><span class="dim-text">未查询</span></div>'
-       + '<div class="credit-meta"><span class="acct-link" onclick="openCreditsDetail(&quot;' + uidAttr + '&quot;)" title="点击查询积分明细">查询</span></div>'
+       + '<div class="credit-meta"><button type="button" class="acct-link" onclick="openCreditsDetail(&quot;' + uidAttr + '&quot;)" title="点击查询积分明细">查询</button></div>'
        + '</div>');
   // 权重下拉：选项给 1-10；历史值超出范围时不让 select 悄悄跳回最近的档位，
   // 补一个选中项把真实值显示出来。
@@ -14947,7 +14999,6 @@ async function fetchCredits(btn){
   try{
     const r = await postJSON('/accounts/credits', {uids: scope.uids});
     await loadAccounts();
-    refresh();
     const count = (r.results || []).length;
     toast('已刷新' + (scope.selected ? '勾选的 ' : '当前筛选的 ') + count + ' 个账号的积分', 'ok');
   }catch(e){
@@ -14956,8 +15007,6 @@ async function fetchCredits(btn){
     if(btn){ btn.disabled = false; btn.textContent = '刷新积分'; }
   }
 }
-const queryCredits = fetchCredits;
-
 async function toggleAccount(uid, enable, btn){
   if(btn) btn.disabled = true;
   try{
@@ -15044,9 +15093,6 @@ function toggleAcctSelAll(box){
   toast((on ? '已全选 ' : '已取消全选 ') + scope.length + ' 个筛选结果账号', 'ok');
 }
 
-// 移动端「批量操作」折叠开关。桌面端 .tb-advanced 是 display:contents，
-// 这里加的 is-collapsed 不生效（见 CSS），所以两端口径一致：状态只存在 DOM 上，
-// 不写 localStorage，刷新后回到「收起」。
 function toggleAcctAdvanced(btn){
   const box = document.getElementById('acctAdvancedTools');
   if(!box) return;
@@ -16686,7 +16732,6 @@ async function doImportDesktop(btn, path, realm){
     toast('已导入 ' + (a.nickname || (a.uid||'').slice(0,8)) + ' 到 ' + (a.realm === 'cn' ? '国内版' : '国际版'));
     if(a.uid && window.SCAN_POOL) window.SCAN_POOL.add(a.uid);
     await loadAccounts();
-    await refresh();
     try {
       const s = await postJSON('/accounts/import/desktop', {});
       if(s.pool_uids) window.SCAN_POOL = new Set(s.pool_uids);
@@ -16824,8 +16869,8 @@ function renderConsoleInsights(rows, accts){
 /* ------------------------------- dashboard ------------------------------ */
 let REFRESH_RUNNING = false;
 let REFRESH_QUEUED = false;
-let REFRESH_QUEUED_POLL = true;
 let REFRESH_GEN = 0;
+let RUNTIME_SUMMARY = null;
 const RECENT_SNAPSHOTS = new Map();
 async function recentSnapshot(url, hold){
   const cached = RECENT_SNAPSHOTS.get(url);
@@ -16850,61 +16895,72 @@ function setGatewayStatus(err){
   const runtimeText = document.getElementById('runtimeGatewayText');
   if(runtimeText) runtimeText.textContent = err ? '网关不可达' : '网关在线';
 }
-async function refresh(polled = false){
-  // 5 秒轮询。撞上正在飞的那一轮时**排队补跑**，而不是直接丢掉：早先的实现是
-  // `if(REFRESH_BUSY) return;`，切区域/切账号那一下如果正好撞上轮询在飞，这次
-  // 刷新就没了下文，只能干等下一个 5 秒周期——"点了要过几秒才变"就是这么来的。
+function stopRuntimeRefresh(){
+  REFRESH_GEN++;
+  REFRESH_QUEUED = false;
+}
+
+async function refresh(polled = false, recentOnly = false){
+  // 定时轮询复用正在进行的一轮。主动切换渠道或筛选时排队补跑一次。
+  if(polled && REFRESH_RUNNING) return;
   REFRESH_GEN++;
   if(REFRESH_RUNNING){
-    REFRESH_QUEUED_POLL = (!REFRESH_QUEUED || REFRESH_QUEUED_POLL) && polled === true;
-    REFRESH_QUEUED = true;
+    REFRESH_QUEUED = {recentOnly: recentOnly && (REFRESH_QUEUED?.recentOnly ?? true)};
     return;
   }
   REFRESH_RUNNING = true;
   const gen = REFRESH_GEN;
-  try { await refreshInner(gen, polled === true); }
+  try { await refreshInner(gen, polled === true, recentOnly); }
   finally {
     REFRESH_RUNNING = false;
     if(REFRESH_QUEUED){
+      const queued = REFRESH_QUEUED;
       REFRESH_QUEUED = false;
-      refresh(REFRESH_QUEUED_POLL);
+      refresh(false, queued.recentOnly);
     }
   }
 }
 // 展示货币切换后，把带费用的视图就地重画：各接口有服务端 TTL 缓存，
 // 重新拉取的代价很小，不必为每处维护一份数据副本。
 function refreshAllCostViews(){
-  refresh();
+  if(currentMainTab === 'runtime') refresh();
   if(currentMainTab === 'analytics'){
     if(window.wbaRenderCost) window.wbaRenderCost();
     loadAnalytics();
   }
 }
-async function refreshInner(gen, polled){
+async function refreshInner(gen, polled, recentOnly){
   const scope = RUNTIME_REALM;
   const scopeQuery = '?realm=' + encodeURIComponent(scope);
-  let usage, recent, perf;
+  let summary, recent;
   try{
-    [usage, recent, perf] = await Promise.all([
-      getJSON('/usage' + scopeQuery, POLL_READ),
-      recentSnapshot(recentUrl(), polled && RECENT_PAGE > 1),
-      getJSON('/usage/perf' + scopeQuery, POLL_READ),
+    const cachedSummary = recentOnly && RUNTIME_SUMMARY?.scope === scope ? RUNTIME_SUMMARY : null;
+    [summary, recent] = await Promise.all([
+      cachedSummary || Promise.all([getJSON('/usage' + scopeQuery, POLL_READ),
+        getJSON('/usage/perf' + scopeQuery, POLL_READ)]).then(([usage, perf]) => ({scope, usage, perf})),
+      recentSnapshot(recentUrl(), polled && (RECENT_PAGE > 1 || RECENT_BEFORE)),
     ]);
     // 取数期间又发起了更新的一轮（例如刚切了区域），这批结果已经过期，
     // 直接扔掉，交给排队的那一轮渲染，免得把旧区域的数字画上去。
     if(gen !== REFRESH_GEN) return;
+    RUNTIME_SUMMARY = summary;
     setGatewayStatus(false);
   }catch(e){
     if(gen === REFRESH_GEN){
       setGatewayStatus(true);
       if(String(e.message) !== 'unauthorized'){
         document.getElementById('meta').innerHTML = '<b>无法连接反代</b>';
+        const result = document.getElementById('recent');
+        if(result?.getAttribute('aria-busy') === 'true'){
+          result.setAttribute('aria-busy', 'false');
+          result.innerHTML = '<div class="empty">请求列表加载失败，请重试。</div>';
+        }
       }
     }
     return;
   }
 
-  const t = usage;
+  const {usage: t, perf} = summary;
   const metaEl = document.getElementById('meta');
   if(metaEl) metaEl.innerHTML = '';
   document.getElementById('logfile').textContent = t.log_file || '';
@@ -16922,18 +16978,27 @@ async function refreshInner(gen, polled){
     card('首字延迟', firstToken == null ? '—' : fmt(firstToken) + ' <span class="unit">ms</span>', '中位数 · ' + sample);
 
   const total = recent.total || 0;
+  if(recent.history_reset){
+    resetRecentHistory();
+    toast('日志已变化，已从最新记录重新搜索', 'info');
+  }
+  RECENT_OLDER_CURSOR = recent.older_cursor || '';
   RECENT_PAGE = recent.page || 1;
   RECENT_TOTAL_PAGES = recent.total_pages || Math.max(1, Math.ceil(total / RECENT_LIMIT));
 
   const pageInfo = document.getElementById('recentPageInfo');
   if(pageInfo){
-    // 带过滤时 total 只是「已扫描范围内的命中数」：写成「共 N 条」会把下界当全量，
-    // 排查时最容易得出错误结论。total_exact 由服务端给（见 recent_usage）。
     const lowerBound = recent.total_exact === false;
-    pageInfo.textContent = '第 ' + RECENT_PAGE + ' / ' + RECENT_TOTAL_PAGES + ' 页 · '
-      + (lowerBound ? '已扫描 ' + fmt(recent.scanned || 0) + ' 行，命中 ' + fmt(total) + ' 条（可能还有更早的）'
-                    : '共 ' + fmt(total) + ' 条记录');
+    const prefix = RECENT_BEFORE ? '较早记录 · ' : '';
+    pageInfo.textContent = prefix + '第 ' + RECENT_PAGE + ' 页 · '
+      + (RECENT_OLDER_CURSOR ? '已扫描 ' + fmt(recent.scanned || 0) + ' 行，命中 ' + fmt(total) + ' 条，可继续查找更早记录'
+        : lowerBound ? '至少 ' + fmt(total) + ' 条' : '共 ' + fmt(total) + ' 条记录');
   }
+  document.getElementById('recent').setAttribute('aria-busy', 'false');
+  const older = document.getElementById('recentOlder');
+  if(older) { older.hidden = !RECENT_OLDER_CURSOR; older.disabled = false; }
+  const newer = document.getElementById('recentNewer');
+  if(newer) { newer.hidden = !RECENT_HISTORY.length; newer.disabled = false; }
   const btnPrev = document.getElementById('btnRecentPrev');
   if(btnPrev) btnPrev.disabled = (RECENT_PAGE <= 1);
   const btnNext = document.getElementById('btnRecentNext');
@@ -16941,18 +17006,25 @@ async function refreshInner(gen, polled){
   const btnBox = document.getElementById('recentPageButtons');
   if(btnBox){
     const pages = generatePageList(RECENT_PAGE, RECENT_TOTAL_PAGES);
-    btnBox.innerHTML = pages.map(p => {
+    const html = pages.map(p => {
       if(p === '...'){
         return '<span class="pager-ellipsis">…</span>';
       }
       const active = (p === RECENT_PAGE);
-      return '<button class="range-btn pg' + (active ? ' active' : '') + '" onclick="gotoRecentPage(' + p + ')">' + p + '</button>';
+      return '<button class="range-btn pg' + (active ? ' active' : '') + '"'
+        + (active ? ' aria-current="page"' : '') + ' onclick="gotoRecentPage(' + p + ')">' + p + '</button>';
     }).join('');
+    if(btnBox.dataset.pageButtons !== html){
+      btnBox.innerHTML = html;
+      btnBox.dataset.pageButtons = html;
+    }else{
+      btnBox.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    }
   }
 
   const rows = recent.rows || [];
   // 过滤下拉的选项池与「扫描了多少行」都从这一份响应里更新。
-  syncRecentFilterOptions(rows, t.accounts_map, recent);
+  syncRecentFilterOptions(rows, t.accounts_map);
   renderConsoleInsights(rows, accts);
   // Terminal state of a request. Rows written before the outcome field only
   // carry error/status, so fall back to that; a client cancellation is shown
@@ -16964,13 +17036,11 @@ async function refreshInner(gen, polled){
     const cls = o === 'client_aborted' ? 'off' : (o === 'upstream_aborted' ? 'warn' : 'bad');
     const label = o === 'client_aborted' ? '客户端取消' : (o === 'upstream_aborted' ? '上游中断' : '失败');
     const open = (typeof idx === 'number')
-      ? ' onclick="openRecentFailDetail(' + idx + ')" title="点开查看失败详情"' : '';
+      ? ' onclick="openRecentFailDetail(' + idx + ', this)" aria-haspopup="dialog" title="查看失败详情"' : '';
     return '<button type="button" class="badge ' + cls + ' badge-btn"' + open + '>' + label + '</button>';
   };
   const countEl = document.getElementById('recentCount');
-  if(countEl) countEl.textContent = '(第 ' + RECENT_PAGE + ' 页 / '
-    + (recent.total_exact === false ? ('扫描范围内命中 ' + fmt(total)) : ('共 ' + fmt(total)))
-    + ' 条)';
+  if(countEl) countEl.textContent = '（本页 ' + fmt(rows.length) + ' 条）';
   // 推理强度：这次请求实际跑在哪个档位（网关写入 usage 行时的 reasoning_effort）。
   // v1.6.16 拆分为独立「推理强度」列展示。
   // 账号列显示昵称：uid -> 昵称取自 /usage 的 accounts_map（当前账号池）。
@@ -16989,7 +17059,7 @@ async function refreshInner(gen, polled){
   // 让"切换币种"这类操作被指纹挡住、表格停在旧币种上）。相同就整段跳过：
   // 不重拼 HTML、不重排、不重挂悬停明细。
   const recentFp = [
-    total, RECENT_PAGE, RECENT_LIMIT, scope,
+    total, RECENT_PAGE, RECENT_LIMIT, scope, recentUrl(),
     PRICING_ON ? '1' : '0', costCurrency, costUsdRate,
     rows.map(r => acctName(r.account) + '\u0000' + (r.key_name || '')).join('\u0001'),
     JSON.stringify(rows),
@@ -17060,9 +17130,10 @@ let RECENT_TOTAL_PAGES = 1;
 let lastRecentFp = null;
 let RECENT_RENDER = null;
 const RECENT_FILTERS = {query: '', outcome: '', account: '', model: '', key: ''};
-// 服务端回显的元信息：带过滤扫描了多少行、total 是不是下界。筛选条的提示文案
-// 靠它说实话（「已扫描 20000 行，命中 3 条」而不是假装知道全量）。
-let RECENT_META = {scanned: null, totalExact: true, total: 0};
+let RECENT_SEARCH_TIMER;
+let RECENT_BEFORE = '';
+let RECENT_OLDER_CURSOR = '';
+const RECENT_HISTORY = [];
 // 三个过滤下拉的选项池：跨轮次累积。切到某个账号之后当前页只剩这一个账号，
 // 若每轮都按当前页重建选项，其它账号就会从下拉里消失、想切回去还得先清筛选。
 const RECENT_OPTIONS = {account: new Map(), model: new Set(), key: new Map()};
@@ -17071,36 +17142,90 @@ const RECENT_FILTER_IDS = {
   account: 'recentAccountFilter', model: 'recentModelSelect', key: 'recentKeySelect',
 };
 function recentServerFilters(){
-  return ['outcome', 'account', 'model', 'key'].filter(k => RECENT_FILTERS[k]);
+  return Object.keys(RECENT_FILTERS).filter(k => RECENT_FILTERS[k]);
 }
 function recentUrl(){
   let url = '/usage/recent?limit=' + RECENT_LIMIT + '&page=' + RECENT_PAGE
     + '&realm=' + encodeURIComponent(RUNTIME_REALM);
   recentServerFilters().forEach(k => {
-    url += '&' + k + '=' + encodeURIComponent(RECENT_FILTERS[k]);
+    url += '&' + (k === 'query' ? 'q' : k) + '=' + encodeURIComponent(RECENT_FILTERS[k]);
   });
+  if(RECENT_BEFORE) url += '&before=' + encodeURIComponent(RECENT_BEFORE);
   return url;
 }
-// 下拉改的是服务端过滤条件：只有翻页/重取才能在全量日志里筛，所以这里回第一页
-// 并立刻刷一轮。文本搜索仍是本页即时过滤（renderRecentView），两者互不抢功。
+
+function resetRecentHistory(){
+  RECENT_BEFORE = RECENT_OLDER_CURSOR = '';
+  RECENT_HISTORY.length = 0;
+}
+
+function scheduleRecentSearch(){
+  clearTimeout(RECENT_SEARCH_TIMER);
+  RECENT_SEARCH_TIMER = setTimeout(submitRecentSearch, 320);
+}
+
+function cancelPendingRecentSearch(){
+  clearTimeout(RECENT_SEARCH_TIMER);
+  const input = document.getElementById('recentSearchFilter');
+  if(input) input.value = RECENT_FILTERS.query;
+}
+
+function submitRecentSearch(explicit = false){
+  clearTimeout(RECENT_SEARCH_TIMER);
+  if(currentMainTab !== 'runtime') return;
+  const value = document.getElementById('recentSearchFilter')?.value || '';
+  const query = value.trim();
+  if(explicit && RECENT_FILTERS.query === query) reloadRecentResults();
+  else setRecentFilter('query', query);
+}
+
+function reloadRecentResults(){
+  const result = document.getElementById('recent');
+  if(result){
+    result.setAttribute('aria-busy', 'true');
+    result.innerHTML = '<div class="empty">正在加载请求…</div>';
+  }
+  const pager = document.getElementById('recentPagination');
+  pager?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  lastRecentFp = '';
+  return refresh(false, true);
+}
+
 function setRecentFilter(key, value){
-  if(!(key in RECENT_FILTERS)) return;
+  if(!Object.hasOwn(RECENT_FILTERS, key)) return;
   const v = value || '';
   if(RECENT_FILTERS[key] === v) return;
   RECENT_FILTERS[key] = v;
+  resetRecentHistory();
   RECENT_PAGE = 1;
-  renderRecentView();
-  refresh();
+  reloadRecentResults();
 }
 function clearRecentFilters(){
+  clearTimeout(RECENT_SEARCH_TIMER);
   Object.keys(RECENT_FILTERS).forEach(k => { RECENT_FILTERS[k] = ''; });
   Object.keys(RECENT_FILTER_IDS).forEach(k => {
     const el = document.getElementById(RECENT_FILTER_IDS[k]);
     if(el) el.value = '';
   });
   RECENT_PAGE = 1;
-  renderRecentView();
-  refresh();
+  resetRecentHistory();
+  reloadRecentResults();
+}
+
+function openRecentHistory(older){
+  if(older){
+    if(!RECENT_OLDER_CURSOR) return;
+    RECENT_HISTORY.push({before: RECENT_BEFORE, page: RECENT_PAGE});
+    RECENT_BEFORE = RECENT_OLDER_CURSOR;
+    RECENT_PAGE = 1;
+  }else{
+    if(!RECENT_HISTORY.length) return;
+    const previous = RECENT_HISTORY.pop();
+    RECENT_BEFORE = previous.before;
+    RECENT_PAGE = previous.page;
+  }
+  RECENT_OLDER_CURSOR = '';
+  reloadRecentResults();
 }
 function fillRecentSelect(id, allLabel, items, current){
   const sel = document.getElementById(id);
@@ -17111,11 +17236,15 @@ function fillRecentSelect(id, allLabel, items, current){
     opts.push('<option value="' + esc(value) + '"'
       + (value === current ? ' selected' : '') + '>' + esc(label) + '</option>');
   });
-  sel.innerHTML = opts.join('');
-  sel.value = current || '';
+  const html = opts.join('');
+  if(sel.dataset.recentOptions !== html){
+    sel.innerHTML = html;
+    sel.dataset.recentOptions = html;
+  }
+  if(sel.value !== (current || '')) sel.value = current || '';
 }
 // 选项池只增不减：见过的账号 / 模型 / Key 一直留在下拉里。
-function syncRecentFilterOptions(rows, accountsMap, meta){
+function syncRecentFilterOptions(rows, accountsMap){
   (rows || []).forEach(r => {
     const uid = String(r.account || '');
     if(uid && !RECENT_OPTIONS.account.has(uid)){
@@ -17135,55 +17264,38 @@ function syncRecentFilterOptions(rows, accountsMap, meta){
     [...RECENT_OPTIONS.key.entries()], RECENT_FILTERS.key);
   const outcomeSel = document.getElementById('recentOutcomeFilter');
   if(outcomeSel) outcomeSel.value = RECENT_FILTERS.outcome || '';
-  if(meta){
-    RECENT_META = {
-      scanned: (meta.scanned == null) ? null : Number(meta.scanned),
-      totalExact: meta.total_exact !== false,
-      total: Number(meta.total) || 0,
-    };
-  }
 }
 function renderRecentView(){
   if(!RECENT_RENDER) return;
-  const q = RECENT_FILTERS.query.trim().toLowerCase();
+  const {rows} = RECENT_RENDER;
   const serverCount = recentServerFilters().length;
-  const rows = RECENT_RENDER.rows.filter(r => {
-    if(!q) return true;
-    return [r.model, RECENT_RENDER.acctName(r.account), r.account, r.key_name, r.key]
-      .some(v => String(v || '').toLowerCase().includes(q));
-  });
   const count = document.getElementById('recentFilterCount');
   if(count){
-    const parts = [];
-    if(serverCount) parts.push('已筛 ' + serverCount + ' 项');
-    parts.push('当前页 ' + rows.length + (q ? ' / ' + RECENT_RENDER.rows.length : '') + ' 条');
-    if(serverCount && RECENT_META.scanned != null){
-      parts.push('扫描 ' + fmt(RECENT_META.scanned) + ' 行'
-        + (RECENT_META.totalExact ? '' : '（未扫完，更早的记录里可能还有）'));
-    }
-    count.textContent = parts.join(' · ');
+    count.textContent = serverCount ? '已应用 ' + serverCount + ' 项筛选' : '';
   }
   const box = document.getElementById('recent');
   if(!rows.length){
-    box.innerHTML = q || serverCount
-      ? '<div class="console-filter-empty"><span>当前页没有符合筛选条件的请求</span><button type="button" class="sec mini" onclick="clearRecentFilters()">清除筛选</button></div>'
+    box.innerHTML = serverCount
+      ? '<div class="console-filter-empty">这段记录中没有匹配的请求</div>'
       : '<div class="console-filter-empty">暂无请求记录</div>';
   } else {
     box.innerHTML = RECENT_RENDER.buildTable(rows);
   }
-  renderConsoleInsights(RECENT_RENDER.rows, window.ACCOUNTS || []);
 }
 
 /* 请求失败详情：点结果列的「失败 / 上游中断 / 客户端取消」徽章展开。
    usage 行里能看到的都摆出来，上游原话整段可选中、可复制（落盘时已截断 200 字，
    这一点在弹窗里也写明，免得有人以为网关把错误吃掉了）。 */
-function openRecentFailDetail(idx){
+let recentFailTrigger = null;
+
+function openRecentFailDetail(idx, trigger){
   const rows = (RECENT_RENDER && RECENT_RENDER.tableRows) || [];
-  showRecentFailDetail(rows[idx]);
+  showRecentFailDetail(rows[idx], trigger);
 }
-function showRecentFailDetail(r){
+function showRecentFailDetail(r, trigger){
   const mask = document.getElementById('recentFailModal');
   if(!r || !mask) return;
+  recentFailTrigger = trigger || document.activeElement;
   // A native fullscreen page can only show overlays that are inside it.
   const host = (currentMainTab === 'overview' && document.getElementById('pageOverview')) || document.body;
   if(mask.parentNode !== host) host.appendChild(mask);
@@ -17191,16 +17303,19 @@ function showRecentFailDetail(r){
   const label = outcome === 'client_aborted' ? '客户端取消'
     : outcome === 'upstream_aborted' ? '上游中断' : '失败';
   const badge = document.getElementById('recentFailBadge');
-  if(badge) badge.innerHTML = '<span class="badge ' + (outcome === 'failed' ? 'bad' : 'warn') + '">' + esc(label) + '</span>';
   const code = Number(r.status) > 0 ? String(Number(r.status)) : '';
-  const accountName = RECENT_RENDER && RECENT_RENDER.acctName(r.account);
+  if(badge) badge.innerHTML = '<span class="badge ' + (outcome === 'failed' ? 'bad' : 'warn') + '">' + esc(label) + '</span>';
+  const accountName = RECENT_RENDER?.acctName(r.account);
   const pairs = [
-    ['时间', String(r.iso || '').replace('T', ' ') || '—'],
+    ['渠道', channelDefinition(r.realm)?.label || '—'],
     ['模型', r.model || '—'],
-    ['账号', (accountName || '—') + (r.account ? '（' + String(r.account).slice(0, 8) + '…）' : '')],
-    ['API Key', r.key_name || r.key || '—'],
+    ['账号', accountName && accountName !== String(r.account || '').slice(0, 8)
+      ? accountName + '（' + r.account + '）' : (r.account || '—')],
     ['HTTP 状态', code || '—'],
+    ['结果', label],
     ['耗时', (r.elapsed_ms != null ? ms(r.elapsed_ms) : '—')],
+    ['时间', String(r.iso || '').replace('T', ' ') || '—'],
+    ['API Key', r.key_name || r.key || '—'],
     ['模式', r.stream ? '流式' : '非流式'],
     ['token', '输入 ' + fmt(r.prompt_tokens) + ' · 输出 ' + fmt(r.completion_tokens)
       + ' · 总 ' + fmt(r.total_tokens)],
@@ -17208,25 +17323,40 @@ function showRecentFailDetail(r){
   ];
   const meta = document.getElementById('recentFailMeta');
   if(meta){
-    meta.innerHTML = pairs.map(p => '<div class="fd-row">'
-      + '<div class="fd-k">' + esc(p[0]) + '</div>'
-      + '<div class="fd-v">' + esc(p[1]) + '</div></div>').join('');
+    meta.innerHTML = pairs.map(([label, value]) => '<div><dt>' + esc(label)
+      + '</dt><dd>' + esc(value) + '</dd></div>').join('');
   }
   const msg = String(r.message == null ? '' : r.message).trim();
   const body = [];
   if(code) body.push('HTTP ' + code);
-  if(r.outcome) body.push('outcome: ' + r.outcome);
-  if(msg) body.push('', msg);
-  if(!code && !msg) body.push('这一行没有记录上游原话（旧版本写的行或本地就失败了）');
+  if(msg) body.push(msg);
+  else body.push('没有记录到具体的失败原因');
   const pre = document.getElementById('recentFailMsg');
   if(pre) pre.textContent = body.join('\n');
   mask.classList.add('show');
   const copyBtn = document.getElementById('recentFailCopy');
-  if(copyBtn) copyBtn.textContent = '复制';
+  if(copyBtn) copyBtn.textContent = '复制详情';
+  document.getElementById('recentFailClose')?.focus({preventScroll: true});
 }
 function closeRecentFailDetail(){
   const mask = document.getElementById('recentFailModal');
-  if(mask) mask.classList.remove('show');
+  if(!mask?.classList.contains('show')) return;
+  mask.classList.remove('show');
+  if(recentFailTrigger?.isConnected) recentFailTrigger.focus({preventScroll: true});
+  recentFailTrigger = null;
+}
+function handleRecentFailKeys(event){
+  if(event.key === 'Escape'){
+    event.preventDefault();
+    closeRecentFailDetail();
+  }else if(event.key === 'Tab'){
+    const buttons = event.currentTarget.querySelectorAll('button:not([disabled])');
+    const index = event.shiftKey ? 0 : buttons.length - 1;
+    if(document.activeElement === buttons[index]){
+      event.preventDefault();
+      buttons[buttons.length - 1 - index].focus();
+    }
+  }
 }
 function copyRecentFailDetail(btn){
   const meta = document.getElementById('recentFailMeta');
@@ -17235,7 +17365,7 @@ function copyRecentFailDetail(btn){
   const done = () => {
     if(!btn) return;
     btn.textContent = '已复制';
-    setTimeout(() => { btn.textContent = '复制'; }, 1500);
+    setTimeout(() => { btn.textContent = '复制详情'; }, 1500);
   };
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(text).then(done).catch(() => copyViaTextarea(text, done));
@@ -17269,20 +17399,20 @@ function setRecentLimit(n){
   RECENT_PAGE = 1;
   try { localStorage.setItem('WB_RECENT_LIMIT', String(n)); } catch(e){}
   updateRecentLimitButtons();
-  refresh();
+  reloadRecentResults();
 }
 
 async function changeRecentPage(delta){
   const next = RECENT_PAGE + delta;
   if(next < 1 || next > RECENT_TOTAL_PAGES) return;
   RECENT_PAGE = next;
-  await refresh();
+  await reloadRecentResults();
 }
 
 async function gotoRecentPage(p){
   if(p < 1 || p > RECENT_TOTAL_PAGES || p === RECENT_PAGE) return;
   RECENT_PAGE = p;
-  await refresh();
+  await reloadRecentResults();
 }
 
 function generatePageList(current, total){
@@ -17402,6 +17532,7 @@ function panelSessionLost(){
   // running means each tick fails, re-opens the gate and logs another 401
   // server-side, which is how a stale tab ends up filling the log.
   PANEL_READY = false;
+  stopRuntimeRefresh();
   if(window.WB_SANCTUM) window.WB_SANCTUM.sync();
   PANEL_TIMERS.forEach(t => clearInterval(t));
   PANEL_TIMERS = [];
@@ -17497,6 +17628,7 @@ async function submitPanelLogin(){
 async function panelLogout(){
   try { await postJSON('/panel/logout', {}); } catch(e) {}
   PANEL_READY = false;
+  stopRuntimeRefresh();
   PANEL_TIMERS.forEach(t => clearInterval(t));
   PANEL_TIMERS = [];
   panelClearToken();
@@ -17546,6 +17678,33 @@ function accountsTabActive(tab){
 }
 let visHookInstalled = false;
 
+function pollActiveDashboardPage(){
+  if(!PANEL_READY || document.hidden) return;
+  if(currentMainTab === 'runtime') refresh(true);
+  if(currentMainTab === 'analytics'){
+    loadAnalytics();
+    loadAnalyticsMatrix();
+  }
+  applyAllTableSorts(document.querySelector('.main-page.active'));
+}
+
+async function refreshDashboardHealth(){
+  const token = PANEL_TOKEN;
+  let status;
+  try {
+    status = await getJSON('/panel/status');
+  } catch(e) {}
+  if(!PANEL_READY || PANEL_TOKEN !== token) return;
+  if(status?.authenticated === false){ panelSessionLost(); return; }
+  if(currentMainTab !== 'runtime') setGatewayStatus(!status);
+}
+
+function pollDashboardStatus(){
+  if(!PANEL_READY || document.hidden) return;
+  if(currentMainTab !== 'runtime') refreshDashboardHealth();
+  if(currentMainTab === 'tasks') loadSchedulerStatus();
+}
+
 async function startDashboard(){
   if(PANEL_READY) return;
   PANEL_READY = true;
@@ -17553,61 +17712,22 @@ async function startDashboard(){
   // 页面，内存里的旧筛选会留着把账号列表过滤成空；普通刷新时浏览器还可能把
   // <select> 的旧值恢复回 DOM。两边都清掉，状态与控件才一致。
   resetAccountFilters();
-  // 前两步决定下面各自查什么（VIEW_REALM / 面板可见性），必须先行；之后就并行，
-  // 别让国内版那条约 2 秒的成长任务接口把首屏的用量卡片拖在后面。
   await loadSettings(false, {deferSecondary: true});
   await initRealm();
   const initialTab = mainTabForLayout(MAIN_TABS.includes(window.__MAIN_TAB__) ? window.__MAIN_TAB__ : 'overview');
-  if(initialTab === 'analytics') switchMainTab(initialTab);
-  // 成长任务那条走上游、约 2 秒，只服务「任务与福利」页，而且它自己渲染。原来
-  // 它在这一批 Promise.all 里，switchMainTab 因此被押到它后面——落在数据看板
-  // 页签时，KPI 要等这两秒过去才开始发 /usage/analytics。这里只把它摘出来让它
-  // 并行跑，其余照旧等待；异常自己收，别变成未处理的拒绝。
-  loadGrowthTasks().catch(() => {});
-  // 总览首屏只需要账号与用量：先把这两项等到可画，模型清单、模型勾选、
-  // 调度器与智能体可用性在后台补齐。它们原先一起把 switchMainTab 押后，
-  // 其中 /panel/model-catalog 还可能走上游目录，正是「总览加载太慢」的主要来源。
-  const secondary = Promise.all([
-    loadModels(),
-    loadAgentModelSelection(),
-    loadSchedulerStatus(),
-    loadAgentsAvailability(),
-  ]).catch(() => {});
-  await Promise.all([
-    loadAccounts(false, {deferActivity: true}),
-    initialTab === 'analytics' ? Promise.resolve() : refresh(),
-  ]);
-  secondary.catch(() => {});
+  if(initialTab === 'agents') await loadAgentsAvailability();
+  else loadAgentsAvailability().then(() => window.nextSyncChrome?.());
+  if(!PANEL_READY) return;
   updateRecentLimitButtons();
-  // The head script already resolved this before first paint; re-apply it
-  // here so the data loaders for the active page actually run.
-  if(initialTab !== 'analytics') switchMainTab(initialTab);
-  // 首屏把数据表接上排序：静态标记里就有的表不会被任何 loader 触发 render，
-  // 轮询那条兜底要等 5 秒才轮到它。
-  applyAllTableSorts();
-  // Polling only starts after the panel is unlocked, so a locked browser
-  // never hammers the server with 401s.
+  switchMainTab(initialTab, {initial: true});
+  // 设置和统计也需要账号昵称、Key 绑定和代理槽分配所用的名单。
+  loadAccounts(false, {deferActivity: true});
+  if(currentMainTab !== 'runtime') refreshDashboardHealth();
   PANEL_TIMERS.forEach(t => clearInterval(t));
-  // 后台标签页不再轮询：浏览器停止绘制后台页，但定时器照跑——实测网关页在后台
-  // 仍有 50 次/分钟、统计页 110 次/分钟的请求，全是白跑的。可见性变化时下面会
-  // 补一次刷新，所以切回前台看到的数据仍是新的。
   PANEL_TIMERS = [
-    setInterval(() => {
-      if(!PANEL_READY || document.hidden) return;
-      if(currentMainTab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
-    }, 5000),
-    // 每 5 秒在任何页面都跑，顺带把页面上的数据表接上排序（见
-    // applyAllTableSorts）：表本来就是 5 秒重画一次，扫描跟同一个节奏走，新加
-    // 一张表不必在它的 render 函数里再写一行，下一轮自己就接上了。
-    setInterval(() => {
-      if(!document.hidden){
-        if(currentMainTab !== 'analytics') refresh(true);
-        applyAllTableSorts();
-      }
-    }, 5000),
-    setInterval(() => { if(!document.hidden) loadSchedulerStatus(); }, 30000),
-    // 账号轮询只在显示账号数据的页签上跑（见 accountsTabActive）。
-    setInterval(() => { if(!document.hidden && accountsTabActive()) loadAccounts(true); }, 15000),
+    setInterval(pollActiveDashboardPage, 5000),
+    setInterval(pollDashboardStatus, 30000),
+    setInterval(() => { if(PANEL_READY && !document.hidden && accountsTabActive()) loadAccounts(true); }, 15000),
   ];
   if(!visHookInstalled){
     visHookInstalled = true;
@@ -17615,10 +17735,9 @@ async function startDashboard(){
     // 的那一轮会排队补跑），所以不会与刚跑完的一轮重复。
     document.addEventListener('visibilitychange', () => {
       if(document.hidden || !PANEL_READY) return;
-      if(currentMainTab !== 'analytics') refresh(true);
+      pollActiveDashboardPage();
+      pollDashboardStatus();
       if(accountsTabActive()) loadAccounts(true);
-      loadSchedulerStatus();
-      if(currentMainTab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
       if(currentMainTab === 'logs' && logAutoRefresh) fetchNewLogs(false);
     });
   }
@@ -17795,7 +17914,7 @@ function togglePageNavCollapse(page){
 }
 
 function initPageNav(page){
-  if(!page) return;
+  if(!page || page.id === 'pageSettings') return;
   syncPageNavOffset();
   const sections = pageNavSections(page);
   const signature = pageNavSignature(page);
@@ -17928,7 +18047,7 @@ function observePageNav(){
 
 /* 带 #锚点 打开时直接落到对应区块 */
 function restorePageNavHash(){
-  const page = document.querySelector('.main-page.active.page-nav-on');
+  const page = document.querySelector('.main-page.active.page-nav-on') || document.querySelector('#pageSettings.active');
   if(!page) return;
   const id = (window.location.hash || '').slice(1);
   if(!id) return;
@@ -18471,7 +18590,7 @@ async function loadSettings(showToast, opts){
       if(variantInput) variantInput.checked = variantOn;
       // 关闭时不去拉 /pricing：取价与未定价清单都没有意义，省掉这一趟。
       if(pricingOn){
-        loadPricingStatus();
+        if(!opts?.deferSecondary) loadPricingStatus();
       } else {
         const meta = document.getElementById('setPricingMeta');
         if(meta) meta.textContent = '　价估算已关闭，未取价也不计费。';
@@ -18815,13 +18934,8 @@ async function loadSettings(showToast, opts){
       }
       SAVED_QUOTA_SCAN_MODELS = Array.isArray(data.quota_scan_models) ? data.quota_scan_models.slice() : [];
       QUOTA_SCAN_SELECTED = SAVED_QUOTA_SCAN_MODELS.slice();
-      // 定时额度查询的模型目录只服务设置页，启动时不该挡住总览首屏。
-      // 设置页自己的刷新保持等待，启动链传 deferSecondary 在后台补。
-      if(opts && opts.deferSecondary){
-        loadQuotaScanCatalog().then(renderQuotaScanModels).catch(() => {});
-      } else {
-        await loadQuotaScanCatalog();
-      }
+      // 目录供设置页使用，直接打开其他页时等进入设置再取。
+      if(!opts?.deferSecondary) await loadQuotaScanCatalog();
       renderQuotaScanModels();
       renderQuotaScanState(data);
       const maxPayload = document.getElementById('setMaxPayloadMB');
@@ -21072,9 +21186,9 @@ function renderKeyRows(){
   }
   box.innerHTML = API_KEY_ROWS.map((row, i) => {
     if(row._editing){
-      const realmChoices = REALM_CHOICES.concat(['minimax', 'codearts', ...API_TEXT_CHANNELS]
-        .filter(realm => row.realm === realm || channelEnabled(realm))
-        .map(realm => [realm, '固定 ' + realmLabel(realm) + ' 出口']));
+      const realmChoices = REALM_CHOICES.concat(CHANNEL_DEFINITIONS
+        .filter(channel => !channel.settings_default && (row.realm === channel.realm || channelEnabled(channel.realm)))
+        .map(channel => [channel.realm, '固定 ' + channel.short_label + ' 出口']));
       const options = realmChoices.map(([val, lbl]) =>
         '<option value="' + val + '"' + ((row.realm || '') === val ? ' selected' : '') + '>' + lbl + '</option>'
       ).join('');
@@ -22184,20 +22298,25 @@ async function loadAgentsAvailability(){
   } catch(e){}
 }
 
-function switchMainTab(tab){
+function switchMainTab(tab, {initial = false} = {}){
   // 入口被撤掉后（?tab=agents 的书签、上次停留的页签）退回网关页
   if(tab === 'agents' && !AGENTS_AVAILABLE) tab = 'gateway';
   // 被「顶部页签显示」收起来的页面同理：书签与上次停留的页签都不能把内容调出来，
   // 否则页面容器带着 hidden 被点亮，屏幕上一片空白。
   tab = mainTabForLayout(tab);
-  if(pageHidden(tab)) tab = firstVisiblePage();
+  if(!MAIN_TABS.includes(tab) || pageHidden(tab)) tab = firstVisiblePage();
   const prevTab = currentMainTab;
+  if(!initial && prevTab === tab && document.getElementById('page' + tab[0].toUpperCase() + tab.slice(1))?.classList.contains('active')) return;
   currentMainTab = tab;
   document.documentElement.setAttribute('data-main-tab', tab);
+  if(prevTab === 'runtime' && tab !== 'runtime'){
+    stopRuntimeRefresh();
+    cancelPendingRecentSearch();
+  }
   if(prevTab !== tab) closeRecentFailDetail();
   if(prevTab === 'settings' && tab !== 'settings') toggleIdentityVersionEditor(false);
   // 从不轮询账号的页签切过来：立刻拉一次，不等下一轮 15 秒。
-  if(PANEL_READY && accountsTabActive(tab) && !accountsTabActive(prevTab)) loadAccounts(true);
+  if(!initial && PANEL_READY && accountsTabActive(tab) && !accountsTabActive(prevTab)) loadAccounts(true);
   // Remember the page across reloads. The URL is updated so the address bar
   // matches what is on screen and a copied link reopens the same page;
   // storage covers a plain reload and the ?key= link, which strips the
@@ -22229,11 +22348,15 @@ function switchMainTab(tab){
     // 每个页面各自按自己的区块重建侧栏；非当前页的区块变化在切过来时补上
     if(on) initPageNav(page);
   });
-  if(tab === 'runtime') renderConsoleUsageChart(CONSOLE_INSIGHT_ROWS);
+  if(tab === 'runtime'){
+    renderConsoleUsageChart(CONSOLE_INSIGHT_ROWS);
+    refresh();
+    if(channelEnabled('codearts')) loadCodeartsOverview();
+  }
   if(tab === 'accounts' || tab === 'gateway' || tab === 'agents') updateUI();
-  if(tab === 'gateway') loadModels();
+  if(tab === 'gateway'){ loadModels(); loadAgentModelSelection(); }
   if(tab === 'accounts' && window.VIEW_REALM === 'codearts') loadCodeartsOverview();
-  if(tab === 'tasks'){ loadGrowthTasks(); loadActivityBoard(); }
+  if(tab === 'tasks'){ loadGrowthTasks(); loadActivityBoard(); loadSchedulerStatus(); }
   if(tab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
   if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
   if(tab === 'agents'){ loadAgents(); }
@@ -22245,6 +22368,7 @@ function switchMainTab(tab){
   } else {
     stopLogPolling();
   }
+  applyAllTableSorts(pageByKey[tab]);
   restorePageNavHash();
 }
 
@@ -24488,7 +24612,7 @@ async function loadRecent(){
       const ok = x.outcome === 'completed';
       const isMiniMax = x.route_id === 'minimax';
       const nm = isMiniMax ? 'MiniMax' : nicknameOf(x.account);
-      const shownModel = ((isMiniMax || API_TEXT_CHANNELS.includes(x.route_id)) && x.requested_model) || x.model || '';
+      const shownModel = (CHANNEL_BY_ROUTE.get(x.route_id)?.api_catalog && x.requested_model) || x.model || '';
       // 失败行原来只有一个 [failed] 标签；把 HTTP 码带上、上游原话挂进悬停气泡，
       // 概览页看到「失败了」的时候当场就能知道为什么，不用切回最近请求表。
       const why = String(x.message == null ? '' : x.message).replace(/\s+/g, ' ').trim();
@@ -24927,7 +25051,8 @@ function buildHeatGrid(heat, alignLatest = false){
       lastMonth = month;
     }
     const pressed = key === selected;
-    cells.push(`<button type="button" class="hm-cell l${level}" data-d="${key}" data-r="${requests}" data-t="${tokens}" tabindex="${pressed ? 0 : -1}" aria-label="${key}" title="${key} · 请求数 ${requests} · Token ${tokens}" aria-pressed="${pressed}"${key === todayKey ? ' aria-current="date"' : ''}></button>`);
+    const dayLabel = `${key} · 请求数 ${fmt(requests)} · Token ${fmt(tokens)}`;
+    cells.push(`<button type="button" class="hm-cell l${level}" data-d="${key}" data-r="${requests}" data-t="${tokens}" tabindex="${pressed ? 0 : -1}" aria-label="${dayLabel}" title="${dayLabel}" aria-pressed="${pressed}"${key === todayKey ? ' aria-current="date"' : ''}></button>`);
   }
   const totalCols = Math.ceil(cells.length / 7);
   const columns = `repeat(${totalCols}, var(--hm-cell-size))`;
@@ -24953,12 +25078,14 @@ function buildHeatGrid(heat, alignLatest = false){
     button.setAttribute('aria-pressed', String(button.dataset.heatRange === range));
   });
   const firstRender = wrap.hidden;
-  wrap.hidden = $('hmFoot').hidden = $('hmAnnual').hidden = false;
+  wrap.hidden = $('hmFoot').hidden = $('hmAnnual').hidden = $('hmCalendarTools').hidden = false;
   $('hmEmpty').hidden = true;
   const selectedCell = grid.querySelector('[aria-pressed="true"]');
   showHeatDay(selectedCell);
   if (focused) selectedCell.focus({preventScroll: true});
-  if (firstRender || alignLatest || (atLatest && !heatSelectedDay && previousToday !== todayKey)){
+  if (alignLatest && heatSelectedDay){
+    revealHeatDay(selectedCell);
+  } else if (firstRender || alignLatest || (atLatest && !heatSelectedDay && previousToday !== todayKey)){
     scroll.scrollLeft = scroll.scrollWidth;
   }
 }
@@ -24981,6 +25108,10 @@ function selectHeatDay(cell, focus = false){
   showHeatDay(cell);
   if (!focus) return;
   cell.focus({preventScroll: true});
+  revealHeatDay(cell);
+}
+
+function revealHeatDay(cell){
   const scroll = $('hmScroll');
   const bounds = scroll.getBoundingClientRect();
   const day = cell.getBoundingClientRect();
@@ -24991,7 +25122,6 @@ function selectHeatDay(cell, focus = false){
 /* ---------------- 用量明细（维度切换） ---------------- */
 const dimDefs = {
   model: {
-    head: ['模型', '请求', 'Token', '平均速度', '缓存命中', '消耗积分', '花费'],
     columns: [
       {id:'who', label:'模型'}, {id:'req', label:'请求', align:'num'},
       {id:'tok', label:'Token'}, {id:'speed', label:'平均速度', align:'num'},
@@ -25009,14 +25139,13 @@ const dimDefs = {
         tokSub: `思考 ${fmtCompact(m.window.reasoning_tokens ?? m.window.reasoning ?? 0)} · 缓存 ${fmtCompact(m.window.cached_tokens ?? 0)}`,
         speed: m.window.speed_avg,
         cache: m.window.cache_hit_pct,
-        credit: ['minimax', ...API_TEXT_CHANNELS].includes(m.model?.split('/')[0]) || m.window.credit == null
+        credit: CHANNEL_BY_ROUTE.get(m.model?.split('/')[0])?.api_catalog || m.window.credit == null
           ? '—' : Number(m.window.credit).toFixed(2),
         cost: m.window.cost_cny,
       }));
     }
   },
   account: {
-    head: ['账号', '请求', 'Token', '平均速度', '缓存命中', '消耗积分', '花费'],
     columns: [
       {id:'who', label:'账号'}, {id:'req', label:'请求', align:'num'},
       {id:'tok', label:'Token'}, {id:'speed', label:'平均速度', align:'num'},
@@ -25052,7 +25181,6 @@ const dimDefs = {
     }
   },
   key: {
-    head: ['API Key', '请求', 'Token', '平均速度', '缓存命中', '消耗积分', '花费'],
     columns: [
       {id:'who', label:'API Key'}, {id:'req', label:'请求', align:'num'},
       {id:'tok', label:'Token'}, {id:'speed', label:'平均速度', align:'num'},
@@ -25309,8 +25437,14 @@ $('hmRange').addEventListener('click', event => {
   const button = event.target.closest('[data-heat-range]');
   if (!button || button.getAttribute('aria-pressed') === 'true') return;
   heatRange = button.dataset.heatRange;
-  heatSelectedDay = null;
   buildHeatGrid(state.heat, true);
+});
+$('hmToday').addEventListener('click', () => {
+  const cell = $('hmGrid').querySelector('[aria-current="date"]');
+  if (!cell) return;
+  selectHeatDay(cell);
+  heatSelectedDay = null;
+  $('hmScroll').scrollLeft = $('hmScroll').scrollWidth;
 });
 heatMobile.addEventListener('change', () => {
   if (!heatRange) buildHeatGrid(state.heat, true);
@@ -25716,7 +25850,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   }
 
   function enhance(sel){
-    if (!sel || sel.dataset.csDone === '1') return;
+    if (!sel || sel.dataset.csDone === '1' || sel.dataset.nativeSelect !== undefined) return;
     if (sel.closest('.cs-wrap')) return;
     sel.dataset.csDone = '1';
 
@@ -25898,10 +26032,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     return '';
   }
 
-  function nextRealmLabel(){
-    return realmLabel(window.VIEW_REALM);
-  }
-
   var NEXT_META = {
     overview: { title: '总览', desc: '' },
     runtime: { title: '运行详情', desc: '按模型 ID 自动选路。查看上游状态、用量和请求记录。' },
@@ -25948,14 +26078,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     }
   }
 
-  function nextUpdateSchedSwitch(){
-    var sw = document.getElementById('nextSchedSwitch');
-    var txt = document.getElementById('schedStatusText');
-    if(!sw) return;
-    var on = txt ? (txt.textContent || '').indexOf('运行中') >= 0 : true;
-    sw.setAttribute('aria-checked', on ? 'true' : 'false');
-  }
-
   function nextSyncChrome(tab){
     tab = tab || nextCurrentTab() || mainTabForLayout('overview');
     var meta = NEXT_META[tab] || NEXT_META.overview;
@@ -25982,12 +26104,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       item.classList.toggle('active', item.getAttribute('data-next-tab') === tab);
     });
 
-    var realm = nextRealmLabel();
     var realmKey = window.VIEW_REALM || 'intl';
-    var realmName = document.getElementById('nextRealmName');
-    if(realmName) realmName.textContent = realm;
-    var gatewayRealm = document.getElementById('nextGatewayRealm');
-    if(gatewayRealm) gatewayRealm.textContent = realm;
     Array.prototype.forEach.call(document.querySelectorAll('#nextGatewayRealmSwitch [data-realm], #agentsRealmSwitch [data-realm]'), function(btn){
       var route = btn.getAttribute('data-realm');
       var active = route === realmKey;
@@ -26010,7 +26127,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     if(tab === 'settings') nextSettingsApplySaved();
     nextHideLegacyHeaders();
     nextApplyHiddenPages();
-    nextUpdateSchedSwitch();
   }
 
   function nextGo(tab){
@@ -26025,7 +26141,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       return;
     }
     if(typeof switchMainTab === 'function') switchMainTab(tab);
-    nextSyncChrome(nextCurrentTab() || tab);
     nextOpenMore(false);
     nextOpenSidebar(false);
   }
@@ -26046,71 +26161,44 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     document.body.classList.toggle('next-sidebar-open', on);
   }
 
-  var NEXT_SETTINGS_GROUP_ORDER = ['basic', 'api', 'model', 'automation', 'stability', 'system'];
   var NEXT_SETTINGS_GROUPS = {
-    basic: {
-      title: '基础',
-      desc: '面板密码、界面语言、窗口限制和隐私声明。',
-      items: ['面板访问密码', '界面语言', '顶部页签显示', '面板窗口限高', '数据用途声明']
-    },
-    api: {
-      title: 'API 与出口',
-      desc: '模型调用 Key、上游平台接入、账号代理槽与出站设置。',
-      items: ['文本渠道', '模型调用 API Key', '旧客户端路由', 'CodeArts 高级参数', '出站 TLS 状态', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '设备 Token 文件', '桌面 chat 兼容头', '跨出口回退']
-    },
-    model: {
-      title: '模型与定价',
-      desc: '价格估算、Anthropic 适配、思考档位和模型过滤。',
-      items: ['模型价格估算', '启用 Anthropic Messages', '思考等级挡位映射', '按 API Key 过滤模型列表', '只列出可用模型', '文本 / 媒体号池隔离']
-    },
-    automation: {
-      title: '自动化',
-      desc: '每日活跃、全局提示词、本地网络工具和剩余用量调度。',
-      items: ['国内版加油站签到', '国际版每日活跃打卡', '选择网页活跃提示词', '全局提示词', '本地网络工具', '剩余用量优先调度']
-    },
-    stability: {
-      title: '稳定性',
-      desc: '额度探针、退避、超时、并发上限和会话粘滞。',
-      items: ['风控连坐暂停保护', '模型额度窗口探针', '出口级瞬时失败退避', '模型额度定时主动查询', '用量聚合保留窗口', '上游响应头超时', '账号级并发上限', '单请求体上限', '更稳的会话粘滞键']
-    },
-    system: {
-      title: '日志与系统',
-      desc: '日志落库、更新、版本回退和运行信息。',
-      items: ['日志落库', '统计时区', '更新', '版本回退', '运行信息']
-    }
+    basic: ['基础', '面板密码、语言和显示偏好。'],
+    api: ['API 与出口', '启用渠道、配置调用密钥和出站代理。'],
+    model: ['模型与定价', '模型列表、协议适配、思考档位和价格估算。'],
+    automation: ['自动化', '签到时间、每日活跃、网页工具和调度。'],
+    stability: ['稳定性', '额度探针、退避、超时和并发上限。'],
+    system: ['日志与系统', '日志存储、统计时区和版本管理。']
   };
 
-  function nextSettingsSectionGroup(sec){
-    var h = sec.querySelector('h2');
-    var text = '';
-    if(h){
-      // 面板語言切成正體中文 / 英文時，i18n 走訪會把 h2 的文字節點換掉，
-      // 用 textContent 對清單比對就會全部落空、每個 section 都被歸成 system，
-      // 於是點「基础 / 自动化 / 稳定性」時整頁 section 全被 hidden（看起來整頁空白）。
-      // 翻譯前的原文留在文本節點的 __wbSrc 上（見 doText），優先讀它。
-      var first = h.firstChild;
-      var raw = (first && typeof first.__wbSrc === 'string' && first.__wbSrc) ? first.__wbSrc : (h.textContent || '');
-      text = raw.replace(/\s+/g, ' ').trim();
-    }
-    var lower = text.toLowerCase();
-    for(var i = 0; i < NEXT_SETTINGS_GROUP_ORDER.length; i++){
-      var key = NEXT_SETTINGS_GROUP_ORDER[i];
-      var items = NEXT_SETTINGS_GROUPS[key].items;
-      for(var j = 0; j < items.length; j++){
-        if(lower.indexOf(items[j].toLowerCase()) === 0) return key;
-      }
-    }
-    return 'system';
+  function renderSettingsSectionJump(sections){
+    var pick = document.getElementById('settingsSectionJump');
+    if(!pick) return;
+    var taken = new Set(Array.from(document.querySelectorAll('[id]')).map(el => el.id));
+    var options = [Object.assign(document.createElement('option'), {value: '', textContent: '选择设置项'})];
+    sections.forEach(function(sec, i){
+      var label = pageNavLabel(sec, i);
+      if(!sec.id) sec.id = pageNavAnchorId(label, taken);
+      taken.add(sec.id);
+      options.push(Object.assign(document.createElement('option'), {value: sec.id, textContent: label}));
+    });
+    pick.replaceChildren(...options);
+    pick.value = '';
   }
+
+  window.jumpToSettingsSection = function(pick){
+    if(!pick.value) return;
+    scrollToPageSection(document.getElementById('pageSettings'), pick.value);
+    pick.value = '';
+  };
 
   function nextSettingsApplySaved(){
     var key = '';
     try {
       var q = new URLSearchParams(location.search).get('group');
-      if(q && NEXT_SETTINGS_GROUPS[q]) key = q;
+      if(Object.hasOwn(NEXT_SETTINGS_GROUPS, q)) key = q;
       if(!key){
         var s = localStorage.getItem('wb-next-settings-group');
-        if(s && NEXT_SETTINGS_GROUPS[s]) key = s;
+        if(Object.hasOwn(NEXT_SETTINGS_GROUPS, s)) key = s;
       }
     } catch(e){}
     if(!key) key = 'basic';
@@ -26119,13 +26207,12 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
 
   function nextSettingsGroup(key, btn, opts){
     opts = opts || {};
-    if(!NEXT_SETTINGS_GROUPS[key]) key = 'basic';
+    if(!Object.hasOwn(NEXT_SETTINGS_GROUPS, key)) key = 'basic';
     var page = document.getElementById('pageSettings');
     if(!page) return;
-    var sections = page.querySelectorAll('section');
-    Array.prototype.forEach.call(sections, function(sec){
-      sec.hidden = nextSettingsSectionGroup(sec) !== key;
-    });
+    var sections = Array.from(page.querySelectorAll('[data-settings-section]'));
+    sections.forEach(function(sec){ sec.hidden = sec.dataset.settingsSection !== key; });
+    renderSettingsSectionJump(sections.filter(sec => !sec.hidden));
     Array.prototype.forEach.call(document.querySelectorAll('#nextSettingsGroups .next-settings-group'), function(b){
       var active = b.getAttribute('data-settings-group') === key;
       b.classList.toggle('active', active);
@@ -26134,14 +26221,15 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var def = NEXT_SETTINGS_GROUPS[key];
     var title = document.getElementById('nextSettingsTitle');
     var desc = document.getElementById('nextSettingsDesc');
-    if(title) title.textContent = def.title;
-    if(desc) desc.textContent = def.desc;
+    if(title) title.textContent = def[0];
+    if(desc) desc.textContent = def[1];
     try { localStorage.setItem('wb-next-settings-group', key); } catch(e){}
     if(!opts.noUrl){
       try {
         var url = new URL(window.location.href);
         url.searchParams.set('tab', 'settings');
         url.searchParams.set('group', key);
+        url.hash = '';
         history.replaceState(null, '', url.toString());
       } catch(e){}
     }
@@ -26159,22 +26247,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
 
   /* 没有壳节点（测试沙箱只装页面脚本）时，下面的接线没有对象，直接返回。 */
   if(!document.querySelector('#nextShell')) return;
-
-  /* 调度器属于自动化页，不再占着总览的汇总卡。 */
-  var sched = document.getElementById('schedulerBar');
-  var tasksPage = document.getElementById('pageTasks');
-  if(sched && tasksPage && sched.parentNode !== tasksPage){
-    var schedSection = document.createElement('section');
-    schedSection.className = 'next-scheduler-section';
-    var schedHead = document.createElement('div');
-    schedHead.className = 'next-section-head';
-    schedHead.innerHTML = '<div><h2>后台调度器</h2><p>定时签到、活跃、保活和任务巡检；关闭后不再自动执行，手动按钮仍可用。</p></div>'
-      + '<div class="next-sched-toggle"><span>自动执行</span>'
-      + '<button type="button" id="nextSchedSwitch" class="next-switch" role="switch" aria-checked="true" onclick="toggleScheduler(this)" title="暂停或恢复后台调度器"><span class="next-switch-knob"></span></button></div>';
-    schedSection.appendChild(schedHead);
-    schedSection.appendChild(sched);
-    tasksPage.insertBefore(schedSection, tasksPage.firstChild);
-  }
 
   /* 旧页签的 switchMainTab 是唯一入口：包一层，让新导航始终跟着真实页面走。 */
   if(typeof window.switchMainTab === 'function' && !window.__NEXT_SWITCH_WRAPPED__){
@@ -26204,19 +26276,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       return result;
     };
   }
-  if(typeof window.loadSchedulerStatus === 'function' && !window.__NEXT_SCHED_WRAPPED__){
-    window.__NEXT_SCHED_WRAPPED__ = true;
-    var originalSchedulerStatus = window.loadSchedulerStatus;
-    window.loadSchedulerStatus = function(){
-      var result = originalSchedulerStatus.apply(this, arguments);
-      if(result && typeof result.then === 'function'){
-        return result.then(function(value){ nextUpdateSchedSwitch(); return value; });
-      }
-      nextUpdateSchedSwitch();
-      return result;
-    };
-  }
-
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape'){
       nextOpenMore(false);
@@ -27969,7 +28028,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     showRecentFailDetail({
       iso: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
         + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()),
-      model: e.model, account: e.account, key: e.key, key_name: e.key, status: e.status,
+      model: e.model, realm: e.realm, account: e.account, key: e.key, key_name: e.key, status: e.status,
       elapsed_ms: e.elapsedMs, stream: e.stream, prompt_tokens: e.prompt,
       completion_tokens: e.completion, total_tokens: e.total, kind: e.kind,
       outcome: e.outcome, message: e.message

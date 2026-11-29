@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="zh-CN" data-ui="next" data-skin="sanctum" data-ui-language="__WB_UI_LANGUAGE__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>WorkBuddy 控制台</title>
+<!-- 首帧判定：必须留在 <head>、在任何页面内容之前同步执行。
+     没有面板会话令牌（无痕 / 首次访问 / 已登出）→ 不动 markup 上的 display:flex，
+     登录闸门随首帧一起出现，看板骨架不会被先画出来再盖住。
+     有令牌 → 先隐藏闸门，交给 bootPanel() 用 /panel/status 复核；令牌过期或网关
+     重启导致复核失败时，panelNeedsLogin() 会摘掉这个类把闸门放回屏幕上。
+     这里必须 !important：闸门的可见性写在它自己的内联 style 上，普通规则压不住。 -->
+<style>html.wb-panel-session #panelGate{display:none!important}</style>
+<script>
+<!-- @include js/session-first-paint.js -->
+</script>
+<style>
+<!-- @include css/base.css -->
+</style>
+<script>
+<!-- @include js/theme.js -->
+</script>
+<script>
+<!-- @include js/i18n.js -->
+</script>
+<style id="nextStyles">
+<!-- @include css/navigation.css -->
+</style>
+<style id="sanctumStyles">
+<!-- @include css/overview.css -->
+</style>
+<style id="workbenchStyles">
+<!-- @include css/workbench.css -->
+</style>
+</head>
+<body>
+<!-- 面板闸门默认可见（fail-closed）。看板骨架是静态标记，闸门若初始 display:none，
+     首帧会先把整块看板画出来、等 /panel/status 回来才盖住：无痕窗口 / 首次访问每次
+     都能看到「登录后的界面」闪一下。有会话令牌时由 <head> 里那段首帧判定先隐藏
+     （html.wb-panel-session），复核失败再由 panelNeedsLogin() 显示。 -->
+<div id="panelGate" style="position:fixed;inset:0;z-index:600;display:flex;
+     align-items:stretch;justify-content:stretch;padding:0;background:var(--bg)">
+  <div class="wb-login-topbar">
+    <div class="wb-login-brand">
+      <span class="wb-login-mark" aria-hidden="true">W</span>
+      <h1>模型网关</h1>
+    </div>
+    <div class="wb-login-version"><span>网关版本</span><b id="panelGatewayVersion">—</b></div>
+  </div>
+  <div class="wb-login-layout">
+    <form id="panelLoginForm" class="wb-login-form" aria-labelledby="panelLoginTitle" onsubmit="event.preventDefault(); submitPanelLogin()">
+      <h2 class="wb-login-title" id="panelLoginTitle">登录管理面板</h2>
+      <div class="wb-login-field">
+        <label class="wb-login-password-label" for="panelPwdInput">面板密码</label>
+        <input id="panelPwdInput" type="password" autocomplete="current-password" disabled
+               class="wb-login-input" aria-describedby="panelLoginMsg">
+      </div>
+      <label class="wb-login-remember">
+        <input id="panelRemember" type="checkbox"
+               onchange="panelRememberChanged(this)">
+        <span>保持登录 <small>仅在本机保存会话令牌</small></span>
+      </label>
+      <div id="panelLoginMsg" class="wb-login-msg" role="status"></div>
+      <button type="submit" id="panelLoginSubmit" class="wb-login-btn" disabled>进入面板</button>
+      <div id="panelDefaultHint" class="wb-login-hint" style="display:none">
+        当前仍在使用默认密码 <b>admin</b>，登录后请在「设置」中修改。
+      </div>
+      <div id="panelCryptoWarning" class="wb-login-hint" style="display:none">
+        警告：当前 Python 解释器缺少 <code>hashlib.pbkdf2_hmac</code> 支持。若使用 Windows 便携版 Python，可能因系统安全策略（如 Smart App Control）拦截了 <code>DLLs/_hashlib.pyd</code>。自定义密码将无法登录，请更换为完整 Python 或放行该 DLL。
+      </div>
+    </form>
+    <section class="wb-login-endpoints" aria-labelledby="panelEndpointsTitle">
+      <h2 id="panelEndpointsTitle">模型 API 地址</h2>
+      <div class="wb-login-endpoint wb-login-base" data-login-path="/v1">
+        <code id="panelApiBaseUrl">—</code>
+        <button type="button" disabled onclick="copyPanelEndpoint('panelApiBaseUrl')" aria-label="复制 Base URL">复制</button>
+      </div>
+      <details class="wb-login-extra">
+        <summary>查看接口地址</summary>
+        <div class="wb-login-endpoint" data-login-path="/v1/models">
+          <div>
+            <div class="wb-login-endpoint-label"><span class="wb-login-method">GET</span><strong>模型列表</strong></div>
+            <code id="panelApiModelsUrl">—</code>
+          </div>
+          <button type="button" disabled onclick="copyPanelEndpoint('panelApiModelsUrl')" aria-label="复制模型列表地址">复制</button>
+        </div>
+        <div class="wb-login-endpoint" data-login-path="/v1/chat/completions">
+          <div>
+            <div class="wb-login-endpoint-label"><span class="wb-login-method">POST</span><strong>Chat Completions</strong></div>
+            <code id="panelApiChatUrl">—</code>
+          </div>
+          <button type="button" disabled onclick="copyPanelEndpoint('panelApiChatUrl')" aria-label="复制 Chat Completions 地址">复制</button>
+        </div>
+        <div class="wb-login-endpoint" data-login-path="/v1/responses">
+          <div>
+            <div class="wb-login-endpoint-label"><span class="wb-login-method">POST</span><strong>Responses</strong></div>
+            <code id="panelApiResponsesUrl">—</code>
+          </div>
+          <button type="button" disabled onclick="copyPanelEndpoint('panelApiResponsesUrl')" aria-label="复制 Responses 地址">复制</button>
+        </div>
+      </details>
+      <div class="wb-login-copy-status" id="panelEndpointCopyStatus" role="status"></div>
+    </section>
+  </div>
+</div>
+<div id="nextShell">
+  <aside id="nextSidebar" aria-label="主导航">
+    <div class="next-brand">
+      <div class="next-brand-mark">W</div>
+      <div class="next-brand-text"><b>WorkBuddy</b><span>gateway console</span></div>
+    </div>
+    <div class="next-nav-label">工作台</div>
+    <nav class="next-nav" id="nextNav">
+      <button type="button" class="next-nav-item" data-next-tab="overview" onclick="nextGo('overview')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>总览</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="runtime" onclick="nextGo('runtime')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5v14h16M7 13h3l2-5 3 8 2-3h3"/></svg>
+        <span>运行详情</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="gateway" onclick="nextGo('gateway')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
+        <span>网关</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="accounts" onclick="nextGo('accounts')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.4-3.2 2.4-5 5.5-5s5.1 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.5c2.7.2 4.3 1.8 4.8 4.5"/></svg>
+        <span>账号</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="api" onclick="nextGo('api')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7h8M8 12h8M8 17h5"/><rect x="4" y="3" width="16" height="18" rx="2.5"/></svg>
+        <span>接口</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="analytics" onclick="nextGo('analytics')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="M7 15l3.5-4 3 2.5L20 7"/></svg>
+        <span>用量</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="tasks" onclick="nextGo('tasks')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
+        <span>自动化任务</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="agents" onclick="nextGo('agents')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M9 7V5.5A2.5 2.5 0 0 1 11.5 3h1A2.5 2.5 0 0 1 15 5.5V7M9 12h.01M15 12h.01M9.5 15.5h5"/></svg>
+        <span>智能体</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="media" onclick="nextGo('media')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5l2 5h4l2-5M10 14l2 2 2-2"/></svg>
+        <span>媒体</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="settings" onclick="nextGo('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
+        <span>设置</span>
+      </button>
+      <button type="button" class="next-nav-item" data-next-tab="logs" onclick="nextGo('logs')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
+        <span>日志</span>
+      </button>
+    </nav>
+    <div class="next-sidebar-foot">
+      <a class="next-side-link" href="https://github.com/mkktop/workbuddy2api-hub" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        WorkBuddy 仓库
+      </a>
+      <button type="button" class="next-side-link" id="btnConsoleToggle" onclick="toggleConsoleWindow()" title="在新窗口打开运行日志">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
+        运行日志窗口
+      </button>
+      <button type="button" class="next-side-link next-side-danger" id="btnGatewayShutdown" onclick="shutdownGateway()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/></svg>
+        关闭网关
+      </button>
+      <div class="next-side-status"><span class="next-status-dot" id="nextStatusDot"></span> <span id="nextStatusText">网关运行中</span></div>
+    </div>
+  </aside>
+  <div id="nextSidebarBackdrop" class="next-sidebar-backdrop" onclick="nextOpenSidebar(false)"></div>
+  <div id="nextMain">
+    <div id="nextTopbar">
+      <div class="next-topbar-left">
+        <button type="button" id="nextMenuBtn" class="next-icon-btn next-menu-btn" onclick="nextOpenSidebar()" aria-label="打开导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="next-page-heading">
+          <div id="nextPageTitle">总览</div>
+          <div id="nextPageDesc">出口、账号和最近请求一屏看完</div>
+        </div>
+      </div>
+      <div class="next-topbar-actions" id="nextTopbarActions">
+        <div class="header-right">
+          <button type="button" class="lang-btn" id="langToggleBtn" onclick="toggleLang(event)" data-no-i18n title="切换语言 (简体中文 / 正體中文 / English)" aria-label="切换语言">
+            <span id="langToggleLabel">EN</span>
+          </button>
+          <div class="meta" id="meta"></div>
+          <div class="theme-dropdown-wrap" id="themeDropdownWrap">
+            <button type="button" class="theme-btn" id="themeToggleBtn" onclick="toggleThemeMenu(event)" title="颜色主题" aria-label="切换颜色主题" aria-haspopup="true" aria-expanded="false">
+              <span id="themeToggleIcon" class="theme-btn-icon"></span>
+            </button>
+            <div class="theme-dropdown" id="themeDropdown" role="menu" aria-label="选择颜色主题">
+              <button type="button" class="theme-option" id="themeOptLight" onclick="selectTheme('light', event)" role="menuitem">
+                <svg class="theme-opt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                </svg>
+                <span class="theme-opt-text">浅色</span>
+                <svg class="theme-opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </button>
+              <button type="button" class="theme-option" id="themeOptDark" onclick="selectTheme('dark', event)" role="menuitem">
+                <svg class="theme-opt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                </svg>
+                <span class="theme-opt-text">深色</span>
+                <svg class="theme-opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </button>
+              <button type="button" class="theme-option" id="themeOptSystem" onclick="selectTheme('system', event)" role="menuitem">
+                <svg class="theme-opt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                  <line x1="12" y1="17" x2="12" y2="21"></line>
+                </svg>
+                <span class="theme-opt-text">跟随系统</span>
+                <svg class="theme-opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="nextContent">
+<main>
+<!-- @include pages/overview.html -->
+<!-- @include pages/runtime.html -->
+<!-- @include pages/gateway.html -->
+<!-- @include pages/accounts.html -->
+<!-- @include pages/tasks.html -->
+<!-- @include pages/media.html -->
+<!-- @include pages/analytics.html -->
+<!-- @include pages/settings.html -->
+<!-- @include pages/api.html -->
+<!-- @include pages/agents.html -->
+<!-- @include pages/logs.html -->
+  <footer>用量日志 <span class="mono" id="logfile"></span></footer>
+</main>
+    </div><!-- /nextContent -->
+  </div><!-- /nextMain -->
+</div><!-- /nextShell -->
+<nav id="nextBottomNav" aria-label="手机导航">
+  <button type="button" class="next-bottom-item" data-next-tab="overview" onclick="nextGo('overview')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    <span>总览</span>
+  </button>
+  <button type="button" class="next-bottom-item" data-next-tab="runtime" onclick="nextGo('runtime')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5v14h16M7 13h3l2-5 3 8 2-3h3"/></svg>
+    <span>运行详情</span>
+  </button>
+  <button type="button" class="next-bottom-item" data-next-tab="gateway" onclick="nextGo('gateway')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
+    <span>网关</span>
+  </button>
+  <button type="button" class="next-bottom-item" data-next-tab="accounts" onclick="nextGo('accounts')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.4-3.2 2.4-5 5.5-5s5.1 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.5c2.7.2 4.3 1.8 4.8 4.5"/></svg>
+    <span>账号</span>
+  </button>
+  <button type="button" class="next-bottom-item" data-next-tab="analytics" onclick="nextGo('analytics')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="M7 15l3.5-4 3 2.5L20 7"/></svg>
+    <span>用量</span>
+  </button>
+  <button type="button" class="next-bottom-item" id="nextMoreBtn" onclick="nextOpenMore(true)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+    <span>更多</span>
+  </button>
+</nav>
+<div id="nextMoreSheet" class="next-more-sheet" aria-hidden="true">
+  <div class="next-more-backdrop" onclick="nextOpenMore(false)"></div>
+  <div class="next-more-panel" role="dialog" aria-label="更多导航">
+    <div class="next-more-handle"></div>
+    <div class="next-more-title">更多</div>
+    <div class="next-more-grid">
+      <button type="button" class="next-more-item" data-next-tab="api" onclick="nextGo('api')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 7h8M8 12h8M8 17h5"/><rect x="4" y="3" width="16" height="18" rx="2.5"/></svg>
+        <span>接口</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="tasks" onclick="nextGo('tasks')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
+        <span>自动化任务</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="agents" onclick="nextGo('agents')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="7" width="14" height="11" rx="3"/><path d="M9 7V5.5A2.5 2.5 0 0 1 11.5 3h1A2.5 2.5 0 0 1 15 5.5V7M9 12h.01M15 12h.01M9.5 15.5h5"/></svg>
+        <span>智能体</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="media" onclick="nextGo('media')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5l2 5h4l2-5M10 14l2 2 2-2"/></svg>
+        <span>媒体</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="settings" onclick="nextGo('settings')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
+        <span>设置</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="logs" onclick="nextGo('logs')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
+        <span>日志</span>
+      </button>
+    </div>
+    <div class="next-more-sep"></div>
+    <button type="button" class="next-more-system" onclick="nextOpenMore(false); toggleConsoleWindow()">在新窗口打开运行日志</button>
+    <button type="button" class="next-more-system next-more-danger" onclick="nextOpenMore(false); shutdownGateway()">关闭网关服务</button>
+  </div>
+</div>
+
+<div class="modal-mask" id="recentFailModal" onclick="if(event.target===this) closeRecentFailDetail()" onkeydown="handleRecentFailKeys(event)">
+  <div class="modal request-detail" role="dialog" aria-modal="true" aria-labelledby="recentFailTitle">
+    <div class="modal-hd">
+      <div class="request-detail-heading">
+        <h2 id="recentFailTitle">请求失败详情</h2>
+        <span id="recentFailBadge"></span>
+      </div>
+      <button type="button" class="modal-x" id="recentFailClose" onclick="closeRecentFailDetail()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd request-detail-body">
+      <div class="request-detail-error">
+        <h3>失败原因</h3>
+        <pre id="recentFailMsg"></pre>
+      </div>
+      <dl id="recentFailMeta" class="request-detail-fields"></dl>
+    </div>
+    <div class="modal-ft">
+      <button type="button" class="sec" id="recentFailCopy" onclick="copyRecentFailDetail(this)">复制详情</button>
+      <button type="button" onclick="closeRecentFailDetail()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="codeartsOauthModal">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(640px,100%)">
+    <div class="modal-hd">
+      <h2>添加 CodeArts 账号</h2>
+      <button class="modal-x" onclick="closeCodeartsOauthModal()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <div style="font-size:12px;color:var(--dim);margin-bottom:10px">
+        用华为云账号完成授权。浏览器和本网关不在同一台机器时，回调地址会打不开；
+        把地址栏里的完整地址粘贴到下面，点「中转回调」。
+      </div>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:4px">授权链接</div>
+      <div id="codeartsOauthUrl" class="mono" style="word-break:break-all;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="sec" onclick="openCodeartsAuthUrl()">打开授权页</button>
+        <button class="sec" onclick="pollCodeartsOAuth(false)">我已授权</button>
+      </div>
+      <div style="font-size:12px;color:var(--dim);margin:14px 0 4px">远端回调（可选）</div>
+      <input id="codeartsOauthCallback" type="text" placeholder="http://127.0.0.1:.../oauth/callback?..."
+             style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button class="sec" onclick="importCodeartsCallback(this)">中转回调</button>
+      </div>
+      <div id="codeartsOauthStatus" style="font-size:12px;color:var(--dim);margin-top:12px;min-height:18px"></div>
+    </div>
+    <div class="modal-ft">
+      <button onclick="closeCodeartsOauthModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="loginModal">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-hd">
+      <h2>添加 WorkBuddy 账号 (OAuth 授权)</h2>
+      <button class="modal-x" onclick="closeLogin()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px">
+        <div style="font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600">选择要登录的版本：</div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+            <input type="radio" name="loginRealm" value="cn" id="radioCn" onchange="switchLoginRealm(this.value)">
+            <span><b>国内版</b> (copilot.tencent.com)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+            <input type="radio" name="loginRealm" value="intl" id="radioIntl" onchange="switchLoginRealm(this.value)">
+            <span><b>国际版</b> (www.workbuddy.ai)</span>
+          </label>
+        </div>
+      </div>
+      <div id="loginProxyBox" style="display:none;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px">
+        <div style="font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600">登录出口代理（申请授权链接与等待回调都走它）：</div>
+        <select id="loginProxySlot" onchange="restartLogin()" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:13px">
+          <option value="">直连（不走代理槽）</option>
+        </select>
+        <div class="hint" id="loginProxyHint" style="margin-top:6px"></div>
+      </div>
+      <div class="step" id="step1"><div class="n">1</div><div class="t" id="step1Text">正在申请授权登录链接…</div></div>
+      <div class="step" id="step2"><div class="n">2</div><div class="t">在浏览器里打开下方链接并完成登录授权</div></div>
+      <div id="loginLinkBox"></div>
+      <div class="step" id="step3"><div class="n">3</div><div class="t">等待授权回调完成（自动检测）</div></div>
+      <p class="hint" id="loginStatus" style="font-weight:500"></p>
+    </div>
+    <div class="modal-ft">
+      <button class="sec" onclick="closeLogin()">关闭</button>
+      <button onclick="restartLogin()">重新生成链接</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="testAllModal">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(820px,100%)">
+    <div class="modal-hd">
+      <h2>一键测试结果</h2>
+      <button class="modal-x" onclick="closeTestAll()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <p class="hint" style="margin-top:0">
+        每个已启用账号各发一条最小请求（真实调用上游，会消耗极少量额度）。
+        测试通过会顺手清掉该账号的熔断 / 降权 / 软限流计数，所以不会出现「测完还是冷却」。
+      </p>
+      <div id="testAllBody"><p class="hint">正在测试…</p></div>
+    </div>
+    <div class="modal-ft">
+      <button class="sec" onclick="testAccounts(null)">重新测试</button>
+      <button class="sec" onclick="closeTestAll()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="desktopScanModal">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(720px,100%)">
+    <div class="modal-hd">
+      <h2>本机桌面客户端账号</h2>
+      <button class="modal-x" onclick="closeDesktopScan()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <p class="hint" style="margin-top:0">
+        下面是本机桌面客户端里已登录的账号（只读检测，点击「导入」才会加入网关）。
+        国际版账号归入国际版列表，国内版账号归入国内版列表。
+      </p>
+      <div id="desktopScanBody"><p class="hint">正在检测…</p></div>
+    </div>
+    <div class="modal-ft">
+      <button class="sec" onclick="refreshDesktopScan(this)">重新扫描</button>
+      <button class="sec" onclick="closeDesktopScan()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="importModal">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(720px,100%)">
+    <div class="modal-hd">
+      <h2>导入账号</h2>
+      <button class="modal-x" onclick="closeImport()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <p class="hint" style="margin-top:0">
+        选择一个或多个账号 JSON 文件。支持本网关导出的文件、账号数组、单个账号对象，
+        以及桌面客户端的 <code>{"account":…,"auth":…}</code> 格式。
+        也可以把 JSON 直接粘贴进来。
+      </p>
+      <!-- 两种入口共用下面那一个预览区：#importBody 里的内容与「确认导入」
+           按钮的行数永远属于最后一次解析成功的那一份，切换入口时会一起清空。 -->
+      <div class="realm-switch" role="tablist" aria-label="导入方式" style="margin-bottom:12px">
+        <button type="button" id="importModeFile" class="active" role="tab" aria-selected="true"
+                aria-controls="importFilePane" onclick="setImportMode('file')">打开文件</button>
+        <button type="button" id="importModePaste" role="tab" aria-selected="false"
+                aria-controls="importPastePane" onclick="setImportMode('paste')">粘贴 JSON</button>
+      </div>
+      <div id="importFilePane" role="tabpanel">
+        <p class="hint" style="margin-top:0">
+          批量选择时会先校验全部文件，全部通过后再统一预览和导入。
+        </p>
+        <div style="margin-bottom:12px">
+          <button class="sec" id="btnImportPick" onclick="pickImportFiles()">选择 JSON 文件…</button>
+        </div>
+      </div>
+      <div id="importPastePane" role="tabpanel" style="display:none">
+        <textarea id="importPasteInput" rows="6" spellcheck="false" autocomplete="off"
+                  oninput="onImportPasteInput()"
+                  placeholder='[{"uid":"...","accessToken":"..."}]'
+                  style="width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--fg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;resize:vertical"></textarea>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+          <button class="sec" id="btnImportParse" onclick="parseImportPaste()">解析并预览</button>
+          <span class="hint" style="margin:0">导出文档、账号数组、单个账号对象都可以</span>
+        </div>
+      </div>
+      <div class="field" style="margin:14px 0 12px">
+        <label for="importGroup">导入到分组（可选）</label>
+        <input id="importGroup" type="text" maxlength="64" autocomplete="off"
+               placeholder="例如：Team A；留空则沿用内容里的分组" style="width:100%">
+      </div>
+      <div id="importBody"><p class="hint">尚未选择文件。</p></div>
+    </div>
+    <div class="modal-ft">
+      <label class="sec" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="importOverwrite" style="margin:0">
+        覆盖同 UID 账号
+      </label>
+      <span style="flex:1"></span>
+      <button class="sec" onclick="closeImport()">取消</button>
+      <button id="btnImportCommit" class="primary" onclick="commitImport(this)" disabled>确认导入</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="apiKeyModal">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(560px,100%)">
+    <div class="modal-hd">
+      <h2>添加 API Key 账号</h2>
+      <button class="modal-x" onclick="closeApiKeyModal()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd">
+      <p class="hint" style="margin-top:0">
+        粘贴 CodeBuddy API 管理页签发的静态 Key（<code>ck_</code> / <code>pt_</code> 前缀）。
+        它会先拿企业额度端点验一次，通过了才落盘——验不过就什么都不写。
+      </p>
+      <div class="field" style="margin-top:12px">
+        <label for="apiKeyInput">API Key</label>
+        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false"
+               placeholder="ck_xxxxxxxx.yyyyyyyy" style="width:100%">
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label for="apiKeyNickname">备注名（可选）</label>
+        <input id="apiKeyNickname" type="text" autocomplete="off" maxlength="64"
+               placeholder="例如：企微企业号" style="width:100%">
+      </div>
+      <p class="hint" id="apiKeyModalMsg" style="margin-bottom:0"></p>
+    </div>
+    <div class="modal-ft">
+      <span style="flex:1"></span>
+      <button class="sec" onclick="closeApiKeyModal()">取消</button>
+      <button class="primary" id="btnApiKeyCommit" onclick="commitApiKey(this)">验证并添加</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-mask" id="activityHistoryModal" onclick="if(event.target===this) closeActivityHistory()">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(920px,96vw);max-height:92vh;display:flex;flex-direction:column">
+    <div class="modal-hd">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2>签到与每日活跃记录</h2>
+        <em id="activityHistoryMeta" style="color:var(--dim);font-size:12px;font-style:normal"></em>
+      </div>
+      <button class="modal-x" onclick="closeActivityHistory()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd" style="overflow-y:auto;flex:1">
+      <!-- 筛选在服务端做完（GET /activity/history），面板只负责拼查询串。 -->
+      <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <select id="actRange" onchange="setActivityFilter('range', this.value)" title="时间范围">
+          <option value="today">今日</option>
+          <option value="7d" selected>近 7 天</option>
+          <option value="30d">近 30 天</option>
+        </select>
+        <select id="actUid" onchange="setActivityFilter('uid', this.value)" title="账号" style="max-width:180px"></select>
+        <select id="actTask" onchange="setActivityFilter('task', this.value)" title="任务">
+          <option value="">全部任务</option>
+          <option value="checkin">国内签到</option>
+          <option value="daily_chat">国际活跃</option>
+        </select>
+        <select id="actResult" onchange="setActivityFilter('result', this.value)" title="结果">
+          <option value="">全部结果</option>
+          <option value="ok">成功</option>
+          <option value="failed">失败</option>
+        </select>
+        <button class="sec" onclick="loadActivityHistory()">刷新</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-cards activity-table"><thead><tr>
+          <th>时间</th><th>账号</th><th>任务</th><th>结果</th><th>说明</th>
+        </tr></thead><tbody id="activityHistoryRows"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-mask" id="creditsDetailModal" onclick="if(event.target===this) closeCreditsDetail()">
+  <div class="modal" role="dialog" aria-modal="true" style="width:min(960px,96vw);max-height:92vh;display:flex;flex-direction:column">
+    <div class="modal-hd">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2 id="creditsModalTitle">积分与套餐明细</h2>
+        <span id="creditsModalRealm" class="badge mini"></span>
+        <span id="creditsModalTier" class="badge mini" style="display:none"></span>
+      </div>
+      <button class="modal-x" onclick="closeCreditsDetail()" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-bd" style="overflow-y:auto;flex:1">
+      <div id="creditsModalLoading" style="display:none;text-align:center;padding:30px 0">
+        <div class="hint">正在向上游同步最新积分与权益包明细…</div>
+      </div>
+      <div id="creditsModalError" style="display:none;text-align:center;padding:36px 16px">
+        <div id="creditsModalErrorTitle" style="font-size:16px;font-weight:600;margin-bottom:8px;color:var(--bad)">登录凭证已失效</div>
+        <div id="creditsModalErrorMsg" style="color:var(--dim);font-size:13px;max-width:480px;margin:0 auto 18px;line-height:1.6">上游鉴权网关返回 401 Unauthorized，该账号的登录会话已过期。请重新扫码登录以更新凭据。</div>
+        <button id="btnCreditsRelogin" class="bad" onclick="reloginFromCreditsModal()" style="font-size:13px;padding:7px 18px">重新登录该账号</button>
+      </div>
+      <div id="creditsModalContent">
+        <!-- 顶部指标卡片 (4 列卡片) -->
+        <div class="credits-stat-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:12px;margin-bottom:14px">
+          <div class="card" style="padding:12px;margin:0;border:1px solid var(--line);background:var(--bg)">
+            <div style="font-size:11px;color:var(--dim)">剩余可用积分</div>
+            <div id="cmMetricRemain" style="font-size:22px;font-weight:700;color:var(--accent2);margin-top:4px">-</div>
+          </div>
+          <div class="card" style="padding:12px;margin:0;border:1px solid var(--line);background:var(--bg)">
+            <div style="font-size:11px;color:var(--dim)">累计消耗</div>
+            <div id="cmMetricUsed" style="font-size:22px;font-weight:700;color:var(--fg);margin-top:4px">-</div>
+          </div>
+          <div class="card" style="padding:12px;margin:0;border:1px solid var(--line);background:var(--bg)">
+            <div style="font-size:11px;color:var(--dim)">累计发放</div>
+            <div id="cmMetricTotal" style="font-size:22px;font-weight:700;color:var(--fg);margin-top:4px">-</div>
+          </div>
+          <div class="card" style="padding:12px;margin:0;border:1px solid var(--line);background:var(--bg)">
+            <div style="font-size:11px;color:var(--dim)">最近将过期</div>
+            <div id="cmExpiryValue" style="font-size:20px;font-weight:700;color:var(--warn);margin-top:4px">-</div>
+            <div id="cmExpirySub" style="font-size:11px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="">-</div>
+          </div>
+        </div>
+
+        <!-- 进度条与利用率 -->
+        <div style="margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-bottom:4px;flex-wrap:wrap;gap:4px">
+            <span>额度利用率: <b id="cmUsedPercent" style="color:var(--fg)">0.0%</b></span>
+            <span id="cmUpdatedText">更新时间: -</span>
+          </div>
+          <div style="height:6px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;overflow:hidden">
+            <div id="cmProgressBar" style="height:100%;width:0%;background:var(--accent);transition:width .3s ease"></div>
+          </div>
+        </div>
+
+        <!-- 扩展状态（签到与会员信息） -->
+        <div id="cmCheckinCard" style="display:none;padding:10px 14px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:12px;margin-bottom:14px;color:var(--fg)">
+          <div id="cmCheckinText"></div>
+        </div>
+
+        <!-- 套餐权益包筛选与排序控制条 -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="font-weight:600;font-size:13px;color:var(--fg)">套餐权益包明细</span>
+            <span id="cmPkgCountBadge" class="badge mini" style="font-size:11px">共 0 个</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <div class="realm-filter" style="margin:0">
+              <button type="button" data-filter="all" onclick="filterCreditsPackages('all', this)">全部</button>
+              <button type="button" class="active" data-filter="active" onclick="filterCreditsPackages('active', this)">有剩余</button>
+              <button type="button" data-filter="expiring" onclick="filterCreditsPackages('expiring', this)">即将到期</button>
+              <button type="button" data-filter="exhausted" onclick="filterCreditsPackages('exhausted', this)">已用完/过期</button>
+            </div>
+            <input id="cmPkgSearch" type="text" placeholder="搜索包名/代码/来源…" oninput="onCreditsSearchInput(this.value)" style="padding:3px 8px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:140px">
+            <select id="cmPkgSort" onchange="onCreditsSortChange(this.value)" style="padding:3px 6px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)">
+              <option value="expiry_asc">最快到期优先</option>
+              <option value="remain_desc">剩余额度最大</option>
+              <option value="used_desc">已用额度最多</option>
+              <option value="size_desc">总容量最大</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 套餐权益包明细表格 -->
+        <div style="overflow-x:auto;border:1px solid var(--line);border-radius:8px">
+          <table class="data-table" style="width:100%;margin:0;border-collapse:collapse;font-size:12px">
+            <thead>
+              <tr style="background:var(--panel2);border-bottom:1px solid var(--line)">
+                <th style="text-align:left;padding:8px 10px;min-width:180px">套餐包 / 来源与属性</th>
+                <th style="text-align:center;padding:8px 10px;min-width:140px">到期倒计时 / 有效期</th>
+                <th style="text-align:right;padding:8px 10px">总额度</th>
+                <th style="text-align:right;padding:8px 10px">已用</th>
+                <th style="text-align:right;padding:8px 10px">剩余可用</th>
+                <th style="text-align:center;padding:8px 10px;min-width:100px">利用率</th>
+              </tr>
+            </thead>
+            <tbody id="cmPackagesBody">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="modal-ft">
+      <button id="btnRefreshCreditsDetail" class="sec" onclick="reloadCreditsDetail(this)">刷新明细</button>
+      <span style="flex:1"></span>
+      <button class="sec" onclick="closeCreditsDetail()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+<!-- @include js/session-and-channels.js -->
+<!-- @include js/model-catalog.js -->
+<!-- @include js/task-workspace.js -->
+<!-- @include js/scheduler-and-usage-views.js -->
+<!-- @include js/http-and-account-state.js -->
+<!-- @include js/accounts.js -->
+<!-- @include js/runtime.js -->
+<!-- @include js/panel-session.js -->
+<!-- @include js/settings.js -->
+<!-- @include js/updates-and-network.js -->
+<!-- @include js/agents.js -->
+<!-- @include js/logs-and-analytics.js -->
+</script>
+<script>
+<!-- @include js/usage-board.js -->
+</script>
+
+<script>
+<!-- @include js/controls.js -->
+</script>
+<script>
+<!-- @include js/navigation.js -->
+</script>
+<script>
+<!-- @include js/overview.js -->
+</script>
+</body>
+</html>

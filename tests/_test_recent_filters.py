@@ -1,4 +1,4 @@
-"""请求列表的四个过滤维度（账号 / 模型 / Key / 结果）在后端的行为。
+"""请求列表的精确筛选、跨页搜索和更早记录续查。
 
 面板上的下拉只是把 URL 参数拼上去，真正的语义在这里：
   * 带过滤时不走索引，从尾部边读边匹配，读够 page*limit 条命中就停；
@@ -15,6 +15,8 @@ import os
 import shutil
 import sys
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -183,6 +185,45 @@ hit_two = P.recent_usage(limit=2, realm="intl", account="acct-b")
 check("截断且命中整页时 total_pages 多一页",
       hit_two["total_pages"] >= 2 and hit_two["total_exact"] is False,
       (hit_two["total_pages"], hit_two["total_exact"]))
+
+# 8. 文本搜索和同一频道的精确筛选叠加。第二页应取到从未出现在未筛选首屏的行。
+with patch.object(P, "POOL", SimpleNamespace(accounts=[
+        SimpleNamespace(uid="acct-a", nickname="夜间巡检", realm="intl")])), \
+        patch.object(P, "configured_keys", return_value=[{"id": "key-1", "name": "Ops Laptop"}]):
+    first = P.recent_usage(limit=1, realm="intl", q="  OPS Laptop  ", outcome="failed", model="model-1")
+    second = P.recent_usage(limit=1, realm="intl", q="ops laptop", outcome="failed", model="model-1", page=2)
+    by_nickname = P.recent_usage(limit=10, realm="intl", q="夜间巡检", account="acct-a")
+    other_realm = P.recent_usage(limit=10, realm="cn", q="ops laptop")
+    check("按 Key 显示名搜索与结果、模型叠加，并能翻到第二页",
+          [first["rows"][0]["at"], second["rows"][0]["at"]] == [ROWS[6]["at"], ROWS[1]["at"]])
+    check("按账号昵称搜索，同一渠道有四条", by_nickname["total"] == 4)
+    check("搜索受渠道范围约束", other_realm["total"] == 0)
+check("文本搜索也匹配模型 ID", P.recent_usage(q="MODEL-2")["total"] == 3)
+
+# 9. 续查游标必须比上一批最后一条更早。跨两个读取块，期间允许日志继续追加。
+fixture = [row(i, "acct-a", "model-z", "key-1", "failed", message="顺序" + "z" * 3700)
+           for i in range(240)]
+write_rows(fixture)
+with patch.object(P, "RECENT_FILTER_SCAN_ROWS", 93):
+    recent = P.recent_usage(limit=100, q="model-z")
+    check("一段扫描到上限就返回下一段游标", recent["scanned"] == 93 and recent.get("older_cursor"))
+    with open(P.USAGE_LOG, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row(300, "acct-a", "model-z", "key-1", "completed")) + "\n")
+    earlier = P.recent_usage(limit=100, q="model-z", before=recent["older_cursor"])
+    oldest = P.recent_usage(limit=100, q="model-z", before=earlier["older_cursor"])
+    got = [r["at"] for result in (recent, earlier, oldest) for r in result["rows"]]
+    check("多段搜索跨块且在追加后仍不漏读、不重复", got == [r["at"] for r in reversed(fixture)])
+    check("读至最早一行后不再提供续查", not oldest.get("older_cursor") and oldest["total_exact"])
+    restarted = P.recent_usage(limit=100, q="model-z", before="100.invalid")
+    check("失效游标回到最新记录", restarted.get("history_reset") and restarted["rows"][0]["at"] == 1700000300)
+
+# 10. 已登录看板的 watch 请求同时传入搜索和分页条件，缓存命中只返回修订号。
+write_rows(ROWS)
+args = (1, "intl", 2, None, None, None, "failed", "model-1", "")
+watch = P._versioned_recent_reply(args, None)
+check("watch 搜索同样使用相同的页码与筛选条件", watch["rows"][0]["at"] == ROWS[1]["at"])
+check("同一份搜索用修订号轮询无需再传整页",
+      P._versioned_recent_reply(args, watch["revision"]) == {"revision": watch["revision"], "unchanged": True})
 
 shutil.rmtree(_TMP, ignore_errors=True)
 print("\n  %d passed, %d failed (recent request filters)" % (PASS, FAIL))

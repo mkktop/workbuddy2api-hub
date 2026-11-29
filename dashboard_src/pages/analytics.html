@@ -1,0 +1,288 @@
+  <div id="pageAnalytics" class="main-page">
+    <div class="wrap">
+<!-- ====================== 页头 + 范围 ====================== -->
+  <div class="page-head usage-head">
+    <div class="seg" id="rangeSeg">
+      <button data-range="today" class="on">今日</button>
+      <button data-range="d3">近 3 日</button>
+      <button data-range="week">本周</button>
+      <button data-range="month">本月</button>
+      <button data-range="d30">近 30 天</button>
+      <button data-range="all">全部</button>
+      <button data-range="custom">自定义</button>
+    </div>
+    <div id="rangeCustomBox" class="range-custom" hidden>
+      <label>开始 <input id="rangeCustomSince" type="datetime-local"></label>
+      <label>结束 <input id="rangeCustomUntil" type="datetime-local"></label>
+    </div>
+    <span id="pageSub" class="page-sub">—</span>
+    <button id="usageBoardRefresh" type="button" class="sec mini">刷新用量</button>
+    <span id="usageBoardStatus" class="page-sub" role="status"></span>
+  </div>
+
+  <!-- ====================== ① KPI（B 版：大卡 + 大面积 sparkline + 环形卡） ====================== -->
+  <div class="kpis" id="kpis">
+    <div class="kpi big">      <div class="k"><span class="ic">◆</span>TOKEN 消耗</div>
+      <div class="v" id="kTokens">—</div>
+      <div class="kdelta"><span class="delta" id="deltaTokens"></span></div>
+      <div class="s" id="kTokensSub">—</div>
+      <div class="tokflow" id="kTokensFlow"></div>
+      <canvas class="spark" id="sparkTokens"></canvas>
+    </div>
+    <div class="kpi big">
+      <div class="k"><span class="ic">⇄</span>请求数</div>
+      <div class="v" id="kReqs">—</div>
+      <div class="kdelta"><span class="delta" id="deltaReqs"></span></div>
+      <div class="s" id="kReqsSub">—</div>
+      <canvas class="spark" id="sparkReqs"></canvas>
+    </div>
+    <div class="kpi big">
+      <div class="k"><span class="ic">⚡</span>生成速度</div>
+      <div class="v" id="kSpeed">—</div>
+      <div class="s" id="kSpeedSub">—</div>
+      <canvas class="spark" id="sparkSpeed"></canvas>
+    </div>
+    <div class="kpi big">
+      <div class="k"><span class="ic">♻</span>缓存命中率</div>
+      <div class="v" id="kCache">—</div>
+      <div class="kdelta"><span class="delta" id="deltaCache"></span></div>
+      <div class="s" id="kCacheSub">—</div>
+      <canvas class="spark" id="sparkCache"></canvas>
+    </div>
+    <div class="kpi big">
+      <div class="k"><span class="ic">¥</span>API 等价</div>
+      <div class="v" id="kCost">—</div>
+      <div class="kdelta"><span class="delta" id="deltaCost"></span></div>
+      <div class="s" id="kCostSub">—</div>
+      <canvas class="spark" id="sparkCost"></canvas>
+    </div>
+    <div class="kpi ringcard">
+      <div class="k"><span class="ic">✓</span>请求成功率</div>
+      <div class="ringwrap">
+        <div class="ring" id="ringSuccess"><div class="hole"><b id="ringPct">—</b><span>成功</span></div></div>
+      </div>
+      <div class="s" id="kSuccessSub" style="text-align:center">—</div>
+    </div>
+  </div>
+
+  <!-- ====================== ② + ③ 主区两栏：时序 | 热力图 ====================== -->
+  <div class="maingrid">
+    <section class="panel">
+      <div class="phead">
+        <h2>Token 时序</h2>
+        <span class="hint" id="seriesHint">—</span>
+        <div class="spacer"></div>
+        <div class="chiprow" id="metricSeg">
+          <button data-metric="tokens" class="on">Token</button>
+          <button data-metric="requests">请求数</button>
+          <button data-metric="throughput">吞吐量</button>
+        </div>
+      </div>
+      <div class="pbody">
+        <div class="chartbox">
+          <canvas id="seriesCanvas" height="176"></canvas>
+          <div class="tooltip" id="seriesTip"></div>
+        </div>
+        <div class="legend" id="seriesLegend" style="margin-top:7px"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="phead">
+        <h2>请求列表</h2>
+        <span class="hint">实时活动流</span>
+        <div class="spacer"></div>
+        <span class="hm-meta" id="recentMeta">—</span>
+      </div>
+      <div class="pbody">
+        <div class="recent-list" id="recentList"><div class="empty">加载中…</div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ====================== ③ 工作回溯 ====================== -->
+  <section class="panel" id="sectionWorkHistory">
+    <div class="phead hm-header">
+      <h2 id="hmTitle">工作回溯</h2>
+      <div class="spacer"></div>
+      <div class="hm-range" id="hmRange" role="group" aria-labelledby="hmTitle">
+        <button type="button" class="sec mini" data-heat-range="recent" aria-pressed="false">近 13 周</button>
+        <button type="button" class="sec mini" data-heat-range="year" aria-pressed="false">近一年</button>
+      </div>
+    </div>
+    <div class="pbody">
+      <div id="hmAnnual" role="group" aria-labelledby="hmAnnualLabel" hidden>
+        <div class="hm-annual-label" id="hmAnnualLabel">近一年统计</div>
+        <div class="hm-stats" id="hmStats"></div>
+      </div>
+      <div class="hm-empty" id="hmEmpty">加载中…</div>
+      <div class="hm-calendar-tools" id="hmCalendarTools" hidden>
+        <div class="hm-view-dates" id="hmMeta"></div>
+        <button type="button" class="sec mini" id="hmToday">回到今天</button>
+      </div>
+      <div class="hm-scroll" id="hmScroll" role="region" aria-labelledby="hmTitle">
+        <div class="hm-wrap" id="hmWrap" hidden>
+          <div class="hm-days" aria-hidden="true"><span>周一</span><span></span><span>周三</span><span></span><span>周五</span><span></span><span></span></div>
+          <div>
+            <div class="hm-months" id="hmMonths" aria-hidden="true"></div>
+            <div class="hm-grid" id="hmGrid" role="group" aria-labelledby="hmTitle hmMeta"></div>
+          </div>
+        </div>
+      </div>
+      <div class="hm-foot" id="hmFoot" hidden>
+        <div class="hm-detail" aria-live="polite" aria-atomic="true">
+          <b id="hmDate"></b>
+          <span>请求数 <b id="hmRequests"></b></span>
+          <span>Token <b id="hmTokens"></b></span>
+        </div>
+        <div class="hm-legend" role="group" aria-label="每日请求数">
+          <span>每日请求数</span>
+          <span class="hm-legend-item"><i class="hm-cell l0"></i>0</span>
+          <span class="hm-legend-item"><i class="hm-cell l1"></i>1–9</span>
+          <span class="hm-legend-item"><i class="hm-cell l2"></i>10–49</span>
+          <span class="hm-legend-item"><i class="hm-cell l3"></i>50–199</span>
+          <span class="hm-legend-item"><i class="hm-cell l4"></i>200+</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================== ④ 用量明细 ====================== -->
+  <section class="panel">
+    <div class="phead">
+      <h2>用量明细</h2>
+      <div class="spacer"></div>
+      <div class="dimtabs" id="dimTabs">
+        <button data-dim="model" class="on">按模型 <span class="cnt" id="cntModel">0</span></button>
+        <button data-dim="account">按账号 <span class="cnt" id="cntAccount">0</span></button>
+        <button data-dim="key">按 API Key <span class="cnt" id="cntKey">0</span></button>
+      </div>
+      <button type="button" class="dim-columns-btn" id="dimColumnsBtn" aria-expanded="false" aria-controls="dimColumnsMenu">列</button>
+      <div class="dim-columns-menu" id="dimColumnsMenu" hidden></div>
+    </div>
+    <div class="pbody" style="overflow-x:auto">
+      <table class="dim" id="dimTable">
+        <thead id="dimHead"></thead>
+        <tbody id="dimBody"><tr><td class="skel">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ====================== ⑤ 折叠区 ====================== -->
+  <div class="folds">
+    <details class="fold" id="foldRemainBox">
+      <summary><h2>剩余用量估算</h2><span class="chev">▶</span></summary>
+      <div class="fbody">
+      <!-- 原版「剩余用量估算」区块（issue #263/#264 的守卫套件按这里的 id 找它）：
+           内部 id 与结构保持与旧版一致，renderRemainingUsage() 直接复用。
+           说明文字沿用原版（词典按原文整句命中）。 -->
+      <div id="remainingUsageSection">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="font-size:12px;color:var(--dim);max-width:1080px">
+            <div>上游按 24 小时窗口给每个账号、每个模型配额；预算 = 撞线账号在窗口内用量的平均值（上游不给这个数字，只能撞线时反推），已用从各账号自己的重置时刻起算。没有撞线记录（或记录已过期）的组合按最近 24 小时保守估计（标「按 24h 估算」）。</div>
+            <div style="margin-top:4px">撞线后窗口记账在撞线时刻截断，恢复时刻起的新窗口重新记账（旧窗口用量不计入本窗口的已用；两段相加的总量看「各账号用量透视与模型消耗分布」）。按模型的总剩余 = 可用组的剩余之和，冷却/用完的组记 0、不拉低别的组。昨天或今天没消耗过的模型不参与统计（预算样本仍保留并标「未参与」）。</div>
+            <div style="margin-top:4px"><em id="remainingUsageWindow" style="font-style:normal"></em></div>
+          </div>
+          <div style="font-size:12px;color:var(--dim)" id="remainingUsageSummary">-</div>
+        </div>
+        <div style="margin-bottom:16px">
+          <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px">
+            <b>国际版</b>
+            <span style="font-size:12px;color:var(--dim)" id="remainingSummaryIntl">-</span>
+          </div>
+          <div id="remainingBudgetsIntl" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+          <div style="overflow-x:auto;max-height:340px">
+            <table class="data-cards" id="remainingUsageTableIntl">
+              <thead><tr>
+                <th style="text-align:left">账号</th>
+                <th style="text-align:left">模型</th>
+                <th style="text-align:center">窗口起点</th>
+                <th style="text-align:right">窗口内已用</th>
+                <th style="text-align:right">估算剩余</th>
+                <th style="min-width:150px">用量占比</th>
+              </tr></thead>
+              <tbody id="remainingTbodyIntl"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px">
+            <b>国内版</b>
+            <span style="font-size:12px;color:var(--dim)" id="remainingSummaryCn">-</span>
+          </div>
+          <div id="remainingBudgetsCn" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"></div>
+          <div style="overflow-x:auto;max-height:340px">
+            <table class="data-cards" id="remainingUsageTableCn">
+              <thead><tr>
+                <th style="text-align:left">账号</th>
+                <th style="text-align:left">模型</th>
+                <th style="text-align:center">窗口起点</th>
+                <th style="text-align:right">窗口内已用</th>
+                <th style="text-align:right">估算剩余</th>
+                <th style="min-width:150px">用量占比</th>
+              </tr></thead>
+              <tbody id="remainingTbodyCn"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="remainingSamplesBlock" style="margin-top:18px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+            <div><b>撞线样本</b><span style="font-size:12px;color:var(--dim);margin-left:6px">逐个窗口的原始值（先按账号，再跨账号汇总）</span></div>
+            <button class="sec mini" onclick="copyRemainingSamples()">复制为征集格式</button>
+          </div>
+          <div id="remainingSamplesBody" style="font-size:12px;color:var(--dim)">暂无撞线样本。</div>
+        </div>
+      </div>
+      </div>
+    </details>
+    <details class="fold" id="foldCreditsBox">
+      <summary><h2>积分扣减历史</h2><span class="chev">▶</span></summary>
+      <div class="fbody">
+      <!-- 原版「积分扣减历史」区块：5 列表头与 id 与旧版逐字一致（credit history
+           套件按这些字符串找它；表头 sticky 由 #creditHistoryTable thead th 规则管）。 -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div style="font-size:12px;color:var(--dim)">当前范围内最近消耗积分（credit &gt; 0）的请求。</div>
+          <button class="sec mini" onclick="loadCreditHistory(this)">刷新</button>
+        </div>
+        <div style="overflow-x:auto;max-height:260px">
+          <table class="data-cards" id="creditHistoryTable">
+            <thead><tr><th>时间</th><th>模型</th><th>账号</th><th>积分</th><th>Token</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      </div>
+    </details>
+    <details class="fold">
+      <summary><h2>模型性能分位</h2><span class="fbadge" id="foldPerfBadge">—</span><span class="chev">▶</span></summary>
+      <div class="fbody" id="foldPerf"><div class="empty">加载中…</div></div>
+    </details>
+    <details class="fold" id="foldGrantsBox">
+      <summary><h2>积分获取历史</h2><span class="chev">▶</span></summary>
+      <div class="fbody">
+      <!-- 原版「积分获取历史」区块：id、整行表头与说明与旧版逐字一致
+           （credit grants 套件按这些字符串找它）。 -->
+      <div id="creditGrantsSection">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <div style="font-size:12px;color:var(--dim)">各账号积分包的上游发放记录（每日活跃奖励、免费套餐、活动包…）。数据是最近一次「刷新积分」的快照，要更新的数字先点账号页的「一键刷新积分」。</div>
+            <div style="font-size:12px;color:var(--dim);margin-top:4px" id="creditGrantsSummary">-</div>
+          </div>
+          <button class="sec mini" onclick="loadCreditGrants(this)">刷新</button>
+        </div>
+        <div style="overflow-x:auto;max-height:260px">
+          <table class="data-cards" id="creditGrantsTable">
+            <thead><tr><th>时间</th><th>账号</th><th>区域</th><th>名称</th><th>来源</th><th>积分</th><th>剩余</th><th>到期</th><th>状态</th></tr></thead>
+            <tbody id="creditGrantsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+      </div>
+    </details>
+  </div>
+    </div>
+  </div>
+
+
+

@@ -1,0 +1,223 @@
+  <div id="pageTasks" class="main-page">
+  <section class="next-scheduler-section">
+    <div class="next-section-head">
+      <div>
+        <h2>后台调度器</h2>
+        <p>定时签到、活跃、保活和任务巡检。关闭自动执行后，仍可手动操作。</p>
+      </div>
+      <div class="next-sched-toggle">
+        <span id="schedSwitchLabel">自动执行</span>
+        <button type="button" id="nextSchedSwitch" class="next-switch" role="switch" aria-checked="false"
+                aria-labelledby="schedSwitchLabel" onclick="toggleScheduler(this)" disabled><span class="next-switch-knob"></span></button>
+      </div>
+    </div>
+    <div id="schedulerBar">
+      <div class="sched-info">
+        <span class="dot off" id="schedDot"></span>
+        <b id="schedStatusText">正在读取状态</b>
+        <span class="sched-times" id="schedTimes"></span>
+      </div>
+      <div class="sched-btns">
+        <button type="button" class="sec" id="btnTriggerSched" onclick="triggerSchedulerNow(this)">立即巡检保活</button>
+      </div>
+    </div>
+  </section>
+  <!-- 每日任务：国际版签到与国内版每日福利放在同一块，但每个动作仍有独立
+       入口；一键执行每日任务只是把它们串起来，不改变单项语义。 -->
+  <section id="sectionDailyTasks">
+    <div class="sec-head">
+      <div>
+        <h2>每日任务</h2>
+        <div class="sec-desc">国际版每日签到与国内版每日福利；按天刷新，可单项执行，也可一键跑完。</div>
+      </div>
+      <div class="sec-tools">
+        <button class="primary" id="btnRunAllDailyTasks" onclick="runAllDailyTasks(this)">一键执行每日任务</button>
+      </div>
+    </div>
+
+    <div class="daily-task-realms">
+    <div class="task-realm-panel">
+      <div class="sec-head">
+        <div>
+          <h3>国际版每日签到</h3>
+          <div class="sec-desc">每日轻量会话与网页通道打卡，触发官方发放每日活跃 Bonus Pack (+30/+50 积分)</div>
+        </div>
+        <div class="sec-tools">
+          <button class="sec" id="btnPageDailyChat" onclick="doDailyChat(this)">一键国际版签到</button>
+          <!-- 只补跑今天还没有活跃打卡记录的国际版账号，名单与下方状态卡片同源。 -->
+          <button class="sec" id="btnPageDailyChatPending" onclick="doDailyChatPending(this)">未活跃打卡一键打卡</button>
+        </div>
+      </div>
+      <div class="task-pref">
+        <label class="task-pref-row">
+          <input id="taskDailyChatPreferFlash" type="checkbox" checked onchange="saveDailyChatPreferFlash(this)">
+          <strong>优先 DeepSeek Flash，失败切免费模型</strong>
+          <em id="taskDailyChatPreferFlashState"></em>
+        </label>
+        <div class="sec-desc">
+          开启时先试 deepseek-v4.1-flash，失败后按当前渠道目录顺序切换免费模型；关闭时直接使用免费模型。手工指定的候选序列不受此开关影响。
+        </div>
+      </div>
+      <div class="cards task-cards-2">
+        <div class="card" id="cardIntlTodayActive">
+          <div class="k">今日活跃打卡状态</div>
+          <div class="v" id="intlTodayActiveState">-</div>
+        </div>
+        <div class="card">
+          <div class="k">累计活跃奖励积分</div>
+          <div class="v" id="intlTotalGranted">-</div>
+        </div>
+      </div>
+      <div class="task-log-panel" id="intlDailyChatPanel">
+        <div class="dim-text" id="intlDailyChatSlots">今日时段：-</div>
+        <div class="dim-text" id="intlDailyChatLive"></div>
+        <div class="task-log-pending" id="intlDailyChatPending"></div>
+      </div>
+    </div>
+
+    <div class="task-realm-panel">
+      <div class="sec-head">
+        <div>
+          <h3>国内版每日福利</h3>
+          <div class="sec-desc">Buddy 加油站签到、猫猫旅行、连登管家与抽奖、夜猫子任务；各项每日额度互不占用。</div>
+        </div>
+        <div class="sec-tools">
+          <!-- 账号选择器：原生 <select> 的弹层宽度跟输入框走，长标签会被直接截断，
+               这里换成自绘面板，四列对齐（账号 / 剩余积分 / 任务 / 今日签到）。 -->
+          <div class="acct-picker" id="cnCheckinAcctPicker">
+            <button type="button" class="acct-trigger" id="cnCheckinAcctTrigger" onclick="toggleGrowthPicker('daily', event)" aria-haspopup="listbox" aria-expanded="false">
+              <span class="acct-trigger-label" id="cnCheckinAcctCurrent">全部国内账号 (批量)</span>
+              <span class="acct-caret">▾</span>
+            </button>
+            <div class="acct-menu" id="cnCheckinAcctMenu" role="listbox" aria-label="选择国内版账号（每日福利）">
+              <div class="acct-menu-head"><span>账号</span><span>剩余积分</span><span>任务</span><span>今日签到</span></div>
+              <div id="cnCheckinAcctList"></div>
+            </div>
+          </div>
+          <button class="sec" id="btnPageCheckin" onclick="triggerBuddyCheckin(this)">一键国内版签到</button>
+          <button id="btnCatTravel" onclick="triggerCatTravel(this)">猫猫旅行</button>
+          <button id="btnRunStreakBonus" onclick="triggerStreakBonus(this)">连登管家与抽奖</button>
+          <button id="btnRunNightTask" onclick="triggerNightTask(this)">夜猫子任务</button>
+        </div>
+      </div>
+      <div class="cards task-cards-7">
+        <div class="card" title="Buddy 加油站每日签到活动">
+          <div class="k">Buddy 加油站签到</div>
+          <div class="v" id="cnTodayCheckinState">-</div>
+        </div>
+        <div class="card">
+          <div class="k">已获取福利总积分</div>
+          <div class="v" id="cnTotalGranted">-</div>
+        </div>
+        <div class="card" title="WorkBuddy 成长计划连续登录活跃天数；达到 7/14/28 天可兑换连登奖励">
+          <div class="k">当前连续登录天数</div>
+          <div class="v" id="stkDays">-</div>
+          <div class="card-s">WorkBuddy 成长计划</div>
+        </div>
+        <div class="card">
+          <div class="k">补签卡余额</div>
+          <div class="v" id="makeupCards">-</div>
+        </div>
+        <div class="card">
+          <div class="k">成长抽奖次数</div>
+          <div class="v" id="lotteryChances">-</div>
+        </div>
+        <div class="card">
+          <div class="k">猫猫旅行状态</div>
+          <div class="v" id="catState">-</div>
+        </div>
+        <div class="card">
+          <div class="k">成长能量余额</div>
+          <div class="v" id="nrgBalance">-</div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- 一次性 / 活动福利：成长任务、活动任务与小程序任务。猫猫旅行、连登、
+       抽奖、夜猫子都不在这里，避免一次点击误消耗每日额度。 -->
+  <section id="sectionGrowthTasks">
+    <div class="sec-head">
+      <div>
+        <h2>一次性 / 活动福利</h2>
+        <div class="sec-desc">批量接取、事件上报并领取成长任务、活动任务与小程序任务奖励；不包含任何每日福利。</div>
+      </div>
+      <div class="sec-tools">
+        <div class="acct-picker" id="growthAcctPicker">
+          <button type="button" class="acct-trigger" id="growthAcctTrigger" onclick="toggleGrowthPicker('growth', event)" aria-haspopup="listbox" aria-expanded="false">
+            <span class="acct-trigger-label" id="growthAcctCurrent">全部国内账号 (批量)</span>
+            <span class="acct-caret">▾</span>
+          </button>
+          <div class="acct-menu" id="growthAcctMenu" role="listbox" aria-label="选择国内版账号（一次性任务）">
+            <div class="acct-menu-head"><span>账号</span><span>剩余积分</span><span>任务</span><span>今日签到</span></div>
+            <div id="growthAcctList"></div>
+          </div>
+        </div>
+        <label class="task-check">
+          <input type="checkbox" id="growthAutoClaim" checked onchange="saveGrowthAutoClaim(this.checked)"> 自动领取
+        </label>
+        <button class="primary" id="btnRunTasks" onclick="runGrowthTasks(this)">一键完成一次性任务</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="growthTableScroll">
+      <table id="growthTable" class="data-cards">
+        <thead>
+          <tr>
+            <th>任务名称 / 代码</th>
+            <th>任务说明</th>
+            <th>进度</th>
+            <th>奖励</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div id="taskLogBox" class="task-log-box" style="display:none"></div>
+  </section>
+
+  <!-- 签到与活跃记录：读 wb_activity.py 落下的结构化历史（GET /activity/history），
+       一行一次真实尝试。筛选全部由服务端做（range/task/result/uid/limit），前端
+       只拼查询串与渲染，免得两处各写一份筛选规则再慢慢跑偏。 -->
+  <section id="workbuddyActivitySection">
+    <div class="sec-head">
+      <h2>签到与活跃记录 <em id="activityCount"></em></h2>
+      <div class="sec-tools">
+        <select id="activityRange" class="slot-select" onchange="loadActivityBoard()" aria-label="时间区间">
+          <option value="today">今日</option>
+          <option value="1d">近 1 天</option>
+          <option value="7d" selected>近 7 天</option>
+          <option value="30d">近 30 天</option>
+          <option value="90d">近 90 天</option>
+          <option value="all">全部</option>
+        </select>
+        <select id="activityTask" class="slot-select" onchange="loadActivityBoard()" aria-label="任务">
+          <option value="">全部任务</option>
+          <option value="checkin">国内版签到</option>
+          <option value="daily_chat">国际版每日活跃</option>
+        </select>
+        <select id="activityResult" class="slot-select" onchange="loadActivityBoard()" aria-label="结果">
+          <option value="">全部结果</option>
+          <option value="ok">成功</option>
+          <option value="failed">失败</option>
+        </select>
+        <select id="activityAccount" class="slot-select" onchange="loadActivityBoard()" aria-label="账号">
+          <option value="">全部账号</option>
+        </select>
+        <button class="sec mini" id="btnActivityRefresh" onclick="loadActivityBoard(true)">刷新</button>
+      </div>
+    </div>
+    <div id="activityList" class="table-wrap"></div>
+    <div id="activityMore" class="activity-more" style="display:none">
+      <span id="activityMoreInfo"></span>
+      <button class="sec mini" id="btnActivityMore" onclick="loadActivityBoard(false, true)">加载更多</button>
+    </div>
+  </section>
+  </div><!-- /pageTasks -->
+
+  
+  <!-- 账号页（issue #176）：账号多起来之后，网关页的卡片与最近请求被一长串账号
+       挤到下面，所以账号列表与「当前禁用总览」单独成一个菜单。 -->

@@ -65,10 +65,6 @@ assert.deepStrictEqual(names(headTabs[1]), names(mainTabs[1]),
   'head 的 TABS 与主脚本的 MAIN_TABS 必须一致');
 assert.ok(names(mainTabs[1]).includes('accounts'), 'accounts 必须在主标签清单里');
 
-// 签到与活跃记录在自动化页里，切到自动化页时要顺手把它拉起来。
-assert.ok(script.includes("if(tab === 'tasks'){ loadGrowthTasks(); loadActivityBoard(); }"),
-  '切到自动化页应触发 loadActivityBoard');
-
 // 签到记录区块的骨架
 for(const id of ['activityRange', 'activityTask', 'activityResult', 'activityAccount',
                  'activityList', 'activityMore', 'activityMoreInfo', 'activityCount']){

@@ -14,6 +14,28 @@ const path = require('path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'dashboard.html'), 'utf8');
 
+{
+  const start = html.indexOf('function pollActiveDashboardPage()');
+  const end = html.indexOf('async function refreshDashboardHealth()', start);
+  const calls = [];
+  const document = {hidden: false, querySelector: () => null};
+  const wrap = new Function('document', 'refresh', 'loadAnalytics', 'loadAnalyticsMatrix', 'applyAllTableSorts',
+    'let PANEL_READY = true, currentMainTab;\n' + html.slice(start, end) + '\n' +
+    'return (tab, ready = true) => { currentMainTab = tab; PANEL_READY = ready; pollActiveDashboardPage(); };');
+  const poll = wrap(document, polled => calls.push(['runtime', polled]),
+    () => calls.push('analytics'), () => calls.push('matrix'), () => {});
+  poll('settings');
+  poll('accounts');
+  assert.deepEqual(calls, [], '配置与账号页不轮询运行详情和数据看板');
+  poll('runtime');
+  poll('analytics');
+  document.hidden = true;
+  poll('runtime');
+  document.hidden = false;
+  poll('runtime', false);
+  assert.deepEqual(calls, [['runtime', true], 'analytics', 'matrix'], '仅刷新前台已登录的当前数据页');
+}
+
 // Exercise the current analytics page while its first request is still pending.
 async function testAnalyticsPolling() {
   const start = html.indexOf('let WBA_GEN = 0;');
@@ -60,10 +82,11 @@ function makeHarness() {
     calls.push(gen);
     return new Promise((resolve) => { release = resolve; });
   };
-  const factory = new Function('refreshInner', source + '\nreturn refresh;');
-  const refresh = factory(inner);
+  const factory = new Function('refreshInner', source + '\nreturn {refresh, stopRuntimeRefresh};');
+  const {refresh, stopRuntimeRefresh} = factory(inner);
   return {
     refresh,
+    stopRuntimeRefresh,
     calls,
     releaseAll: async () => {
       // 每次挂起的调用都放行，让排队的补跑得以执行
@@ -108,6 +131,21 @@ function makeHarness() {
     await p;
   }
   assert.strictEqual(h.calls.length, 3, '空闲刷新应逐次执行');
+
+  h = makeHarness();
+  const activePoll = h.refresh(true);
+  await h.refresh(true);
+  await h.releaseAll();
+  await activePoll;
+  assert.equal(h.calls.length, 1, '慢请求进行中时跳过重复的定时轮询');
+
+  h = makeHarness();
+  const leaving = h.refresh();
+  await h.refresh();
+  h.stopRuntimeRefresh();
+  await h.releaseAll();
+  await leaving;
+  assert.equal(h.calls.length, 1, '离开运行详情后取消排队中的轮询');
 
   console.log('dashboard refresh coalescing assertions passed');
 })().catch((err) => {

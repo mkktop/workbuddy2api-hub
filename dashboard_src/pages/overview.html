@@ -1,0 +1,40 @@
+  <div id="pageOverview" class="main-page">
+  <!-- 舞台文案由文末的圣轮脚本按当前语言渲染。 -->
+  <section id="sanctumStage" data-no-i18n aria-label="网关实时调用">
+    <div id="sanctumScene">
+      <div class="sct-viewport" id="sanctumViewport">
+        <canvas id="sanctumCanvas" role="img" aria-label="网关实时调用图"></canvas>
+        <span class="sct-corner tl" aria-hidden="true"></span>
+        <span class="sct-corner tr" aria-hidden="true"></span>
+        <span class="sct-corner bl" aria-hidden="true"></span>
+        <span class="sct-corner br" aria-hidden="true"></span>
+        <div class="sct-fallback" id="sanctumFallback">正在启动实时视图</div>
+        <div class="sct-tip" id="sanctumTooltip" hidden></div>
+      </div>
+      <div class="sct-toolbar">
+        <div class="sct-actions">
+          <button type="button" class="sct-btn" id="sanctumPauseBtn">暂停动画</button>
+          <div class="sct-view-actions">
+            <button type="button" class="sct-btn" id="sanctumResetBtn">复位视角</button>
+            <button type="button" class="sct-btn sct-fullscreen" id="sanctumFullscreenBtn" aria-controls="pageOverview" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+              <span id="sanctumFullscreenLabel">全屏</span>
+            </button>
+          </div>
+        </div>
+        <div class="sct-hint" id="sanctumHint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+      </div>
+    </div>
+    <dl class="sct-legend" id="sanctumLegend"></dl>
+    <aside class="sct-ledger" aria-labelledby="sanctumLedgerTitle">
+      <div class="sct-panel-head">
+        <h2 class="sct-panel-title" id="sanctumLedgerTitle">实时请求流</h2>
+        <span class="sct-feed" id="sanctumFeed">连接中</span>
+      </div>
+      <div class="sct-live-flow" id="sanctumActiveFlow" role="list" hidden></div>
+      <div class="sct-ledger-rows" id="sanctumLedger"></div>
+      <div class="sct-panel-foot" id="sanctumFoot">点失败的调用可看上游原话</div>
+    </aside>
+  </section>
+  </div><!-- /pageOverview -->
+

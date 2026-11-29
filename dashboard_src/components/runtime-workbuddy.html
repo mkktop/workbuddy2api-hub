@@ -1,0 +1,12 @@
+<button type="button" id="tab{control}" class="realm-card" onclick="switchRuntimeRealm('{realm}')" aria-pressed="false">
+  <span class="rc-head">
+    <span class="realm-badge-{realm}">{label}</span>
+    <code class="rc-host">{route}/</code>
+  </span>
+  <span class="rc-body">
+    <span class="rc-figs">
+      <span id="tab{control}AvailCred" class="rc-num" title="可用积分：只算启用且未触发保留/限额护栏的账号之和，与「N/M 账号」同一口径">0</span>
+      <span class="rc-sub">/ <b id="tab{control}Credits" title="总积分：全部账号（含停用）之和">0</b> 总积分 · <b id="tab{control}Accts">0/0 账号</b></span>
+    </span>
+  </span>
+</button>

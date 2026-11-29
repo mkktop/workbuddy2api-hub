@@ -20,6 +20,7 @@ HTTP 处理器里，只有真发请求才看得见；而校验语言切换、mti
 
     python tests/_test_dashboard_cache_headers.py
 """
+import gzip
 import http.client
 import json
 import os
@@ -161,6 +162,32 @@ try:
     check("不发布 Last-Modified（日期无法表达语言变化）",
           headers.get("Last-Modified") is None, headers.get("Last-Modified"))
 
+    print("[gzip] 压缩响应和原始响应独立校验")
+    gz_headers = {"Accept-Encoding": "gzip, br"}
+    status, headers, body = get("/dashboard", gz_headers)
+    gz_etag = headers.get("ETag")
+    check("支持 gzip 的客户端收到压缩页面", status == 200 and headers.get("Content-Encoding") == "gzip")
+    check("压缩长度正确，解压后与原始页面一致",
+          headers.get("Content-Length") == str(len(body)) and len(body) < len(expected_zh)
+          and gzip.decompress(body) == expected_zh)
+    check("gzip 具有独立的强 ETag", gz_etag and gz_etag != etag and gz_etag.startswith('"'))
+    check("反代根据 Accept-Encoding 缓存不同响应", headers.get("Vary") == "Accept-Encoding")
+    status, headers, body = get("/", dict(gz_headers, **{"If-None-Match": gz_etag}))
+    check("gzip 的条件请求返回 304 和 Vary",
+          status == 304 and not body and headers.get("Vary") == "Accept-Encoding"
+          and headers.get("ETag") == gz_etag and headers.get("Content-Length") is None)
+    status, headers, body = get("/", dict(gz_headers, **{"If-None-Match": etag}))
+    check("原始 ETag 不会命中 gzip 响应", status == 200 and headers.get("Content-Encoding") == "gzip")
+    status, headers, body = get("/", {"If-None-Match": gz_etag})
+    check("gzip ETag 不会命中原始响应", status == 200 and body == expected_zh)
+    for value in ("gzip;q=0, *;q=1", "gzip;q=0.2, identity;q=1", "br"):
+        status, headers, body = get("/", {"Accept-Encoding": value})
+        check("回退原始页面：" + value,
+              status == 200 and headers.get("Content-Encoding") is None and body == expected_zh)
+    status, headers, body = get("/", {"Accept-Encoding": "gzip;q=0, identity;q=0"})
+    check("两种编码都被拒绝时 406，并告知反代按编码区分",
+          status == 406 and not body and headers.get("Vary") == "Accept-Encoding")
+
     print("[2] If-None-Match 命中当前 ETag：304，无 body，校验头原样重发")
     status, headers, body = get("/", {"If-None-Match": etag})
     check("304", status == 304, status)
@@ -171,6 +198,7 @@ try:
           headers.get("Last-Modified"))
     check("ETag 在 304 上重发", headers.get("ETag") == etag,
           headers.get("ETag"))
+    check("原始响应的 304 也带 Vary", headers.get("Vary") == "Accept-Encoding")
     check("Cache-Control 在 304 上重发",
           (headers.get("Cache-Control") or "").strip() == "no-cache",
           headers.get("Cache-Control"))
@@ -200,6 +228,9 @@ try:
     check("body 与新语言逐字节一致", body == rendered(disk, "en"))
     check("ETag 随语言变化", etag_en and etag_en != etag,
           "%s -> %s" % (etag, etag_en))
+    status, headers, body = get("/", dict(gz_headers, **{"If-None-Match": gz_etag}))
+    check("改语言后旧 gzip ETag 失效，压缩页面包含新语言",
+          status == 200 and headers.get("ETag") != gz_etag and gzip.decompress(body) == rendered(disk, "en"))
     status, _, body = get("/", {"If-None-Match": etag_en})
     check("新 ETag -> 304", status == 304, status)
     check("304 body 为空", body == b"", "%d bytes" % len(body))

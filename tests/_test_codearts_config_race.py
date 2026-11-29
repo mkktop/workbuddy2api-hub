@@ -9,16 +9,13 @@
 两次保存、或者两个浏览器同时保存，后一次会用「读到的旧值 + 自己那一项」覆盖
 前一次刚写进去的另一项，两边都拿到成功，没有任何报错。
 
-`wb_codearts` 里其实早就定义了 `_LOCK = threading.RLock()`（第 112 行），
-但整个模块一次都没用过——是死代码。这里把它用起来，并用本套件钉住：
+CodeArts 和面板的批量设置共用进程内写锁。本套件覆盖：
 
 1. 两路并发各改**不同的键**，两个键最终都要保留；
 2. 并发跑完文件仍是合法 JSON，且 `codearts` 段的每个字段都在允许范围内；
 3. 单线程顺序保存的结果与并发结果一致（没有把 patch 语义改坏）。
 
-为什么用线程而不是进程：`_LOCK` 是进程内锁，跨进程保护由
-`wb_settings.save()` 的临时文件 + `os.replace()` 负责，那是另一层、已由
-`_test_settings_atomic.py` 覆盖。本套件只钉进程内这一层。
+本套件覆盖线程间的读改写，`_test_settings_atomic.py` 覆盖原子落盘。
 """
 import json
 import os
@@ -90,7 +87,7 @@ def race_with_forced_window(patches, delay=0.2):
     让另一个线程完整走完一次保存，然后再继续。这样无论调度怎样，第二个写入者
     读到的必然是**陈旧**的值——这正是并发保存丢更新的那个瞬间。
 
-    有锁的时候：第二个线程会被挡在 `_LOCK` 外，等第一个写完才进来，读到的
+    有锁的时候：第二个线程等第一个写完才进来，读到的
     是新值，两个键都在。
     没锁的时候：第二个线程不受阻，用它读到的旧值整体覆盖，第一个键丢失。
     """
@@ -234,35 +231,37 @@ check("max_concurrent clamped to 1", C.load_config(ACCOUNTS)["max_concurrent"] =
       C.load_config(ACCOUNTS)["max_concurrent"])
 
 
-print("[6] the module lock is actually used (guards against it going dead again)")
+print("[6] a settings transaction and a CodeArts patch preserve both writes")
 
-# `_LOCK` 曾经定义了却一次都没被 `with` 过。用 AST 钉住：save_config 的函数体
-# 里必须出现一次对 _LOCK 的 with。这样将来有人把锁删掉时，这个套件会红。
-import ast
-
-tree = ast.parse(open(os.path.join(ROOT, "wb_codearts.py"), encoding="utf-8").read())
-target = None
-for node in tree.body:
-    if isinstance(node, ast.FunctionDef) and node.name == "save_config":
-        target = node
-        break
-
-check("save_config found", target is not None)
+reset()
+started = threading.Event()
+finished = threading.Event()
+errors = []
 
 
-def uses_lock(fn):
-    for node in ast.walk(fn):
-        if not isinstance(node, ast.With):
-            continue
-        for item in node.items:
-            ctx = item.context_expr
-            name = getattr(ctx, "id", None) or getattr(ctx, "attr", None)
-            if name == "_LOCK":
-                return True
-    return False
+def save_during_transaction():
+    started.set()
+    try:
+        C.save_config(ACCOUNTS, {"max_concurrent": 4})
+    except Exception as exc:
+        errors.append(repr(exc))
+    finally:
+        finished.set()
 
 
-check("save_config runs inside `with _LOCK`", target is not None and uses_lock(target))
+writer = threading.Thread(target=save_during_transaction, daemon=True)
+with wb_settings.SettingsTransaction(ACCOUNTS):
+    wb_settings.save(ACCOUNTS, {"ui_language": "en"})
+    C.save_config(ACCOUNTS, {"timeout_seconds": 42})
+    writer.start()
+    check("concurrent writer started while the draft was open", started.wait(5))
+    check("concurrent writer waits for the draft to commit", not finished.wait(0.25))
+writer.join(timeout=5)
+after = wb_settings.load(ACCOUNTS)
+check("concurrent writer finished without errors", finished.is_set() and not errors, errors)
+check("panel transaction and concurrent patch both survived",
+      (after.get("ui_language"), after.get("codearts", {}).get("timeout_seconds"),
+       after.get("codearts", {}).get("max_concurrent")) == ("en", 42, 4))
 
 
 print()

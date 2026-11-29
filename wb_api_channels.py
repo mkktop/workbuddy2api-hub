@@ -18,6 +18,7 @@ DOCS = {
     "zhipu": "https://docs.bigmodel.cn/cn/coding-plan/overview",
     "deepseek": "https://api-docs.deepseek.com/api/list-models/",
 }
+BALANCE_PATHS = {"deepseek": "/user/balance"}
 _CHAT_FIELDS = ("model", "messages", "tools", "tool_choice", "parallel_tool_calls",
                 "temperature", "top_p", "stop", "response_format", "user")
 _EFFORTS = {"minimal": "low", "light": "low", "low": "low", "medium": "high",
@@ -120,8 +121,14 @@ def model_catalog(realm, config, *, force=False):
     meta = {"source": realm, "docs_url": DOCS[realm], "fetched_at": None, "stale": False}
     if not configured(config):
         return [], meta
-    if realm == "zhipu":
-        return _zhipu_models(), meta
+    return _CATALOGUE_READERS[realm](config, meta, force)
+
+
+def _zhipu_catalogue(config, meta, force):
+    return _zhipu_models(), meta
+
+
+def _deepseek_catalogue(config, meta, force):
     accounts = active_accounts(config)
     key = tuple(sorted(hashlib.sha256(account["api_key"].encode()).hexdigest() for account in accounts))
     now = time.time()
@@ -132,7 +139,7 @@ def model_catalog(realm, config, *, force=False):
     models = None
     for account in accounts:
         try:
-            models = _deepseek_models(_official_json(CHAT_BASE[realm] + "/models", account))
+            models = _deepseek_models(_official_json(CHAT_BASE["deepseek"] + "/models", account))
             break
         except HTTPError as exc:
             if exc.fp is not None:
@@ -152,6 +159,35 @@ def model_catalog(realm, config, *, force=False):
     return models, meta
 
 
+_CATALOGUE_READERS = {"deepseek": _deepseek_catalogue, "zhipu": _zhipu_catalogue}
+
+
+def _deepseek_options(body, payload, effort, disabled):
+    body["stream_options"] = {"include_usage": True}
+    if disabled:
+        body["thinking"] = {"type": "disabled"}
+        return "none"
+    effort = "high" if effort == "xhigh" else _EFFORTS.get(effort, "high")
+    body["thinking"] = {"type": "enabled"}
+    body["reasoning_effort"] = effort
+    return effort
+
+
+def _zhipu_options(body, payload, effort, disabled):
+    effort = "low" if disabled else ("max" if effort == "xhigh" else _EFFORTS.get(effort, "max"))
+    body["thinking"] = {"type": "enabled"}
+    thinking = payload.get("thinking")
+    if isinstance(thinking, dict) and isinstance(thinking.get("clear_thinking"), bool):
+        body["thinking"]["clear_thinking"] = thinking["clear_thinking"]
+    body["reasoning_effort"] = effort
+    if "tool_stream" in payload:
+        body["tool_stream"] = payload["tool_stream"]
+    return effort
+
+
+_REQUEST_OPTIONS = {"deepseek": _deepseek_options, "zhipu": _zhipu_options}
+
+
 def _chat_body(realm, payload):
     body = {field: payload[field] for field in _CHAT_FIELDS if field in payload}
     body["stream"] = True
@@ -168,23 +204,7 @@ def _chat_body(realm, payload):
     thinking = payload.get("thinking")
     mode = thinking.get("type") if isinstance(thinking, dict) else None
     disabled = mode == "disabled" or (mode not in ("enabled", "adaptive") and effort == "none")
-    if realm == "deepseek":
-        body["stream_options"] = {"include_usage": True}
-        if disabled:
-            body["thinking"] = {"type": "disabled"}
-            effort = "none"
-        else:
-            effort = "high" if effort == "xhigh" else _EFFORTS.get(effort, "high")
-            body["thinking"] = {"type": "enabled"}
-            body["reasoning_effort"] = effort
-    else:
-        effort = "low" if disabled else ("max" if effort == "xhigh" else _EFFORTS.get(effort, "max"))
-        body["thinking"] = {"type": "enabled"}
-        if isinstance(thinking, dict) and isinstance(thinking.get("clear_thinking"), bool):
-            body["thinking"]["clear_thinking"] = thinking["clear_thinking"]
-        body["reasoning_effort"] = effort
-        if "tool_stream" in payload:
-            body["tool_stream"] = payload["tool_stream"]
+    effort = _REQUEST_OPTIONS[realm](body, payload, effort, disabled)
     return body, effort
 
 
@@ -219,11 +239,11 @@ def open_chat(realm, config, payload, *, allowed_accounts=None):
         return response, _ApiAccount(account["uid"], realm), effort
 
 
-def deepseek_balance(account):
-    data = _official_json(CHAT_BASE["deepseek"] + "/user/balance", account)
+def balance(realm, account):
+    data = _official_json(CHAT_BASE[realm] + BALANCE_PATHS[realm], account)
     rows = data.get("balance_infos")
     if not isinstance(rows, list):
-        raise ValueError("DeepSeek did not return balance information")
+        raise ValueError("Upstream did not return balance information")
     return {"is_available": data.get("is_available") is True,
             "balances": [{"currency": row["currency"], "total_balance": str(row["total_balance"])}
                          for row in rows if isinstance(row, dict)

@@ -1,0 +1,57 @@
+  <div id="pageGateway" class="main-page">
+    <div class="page-head">
+      <div class="realm-switch" id="nextGatewayRealmSwitch" role="group" aria-label="按上游出口查看">
+        <!-- @channels gateway -->
+      </div>
+    </div>
+
+  <!-- 版本模型库与能力清单 -->
+  <section id="gatewayModelsSection">
+    <div class="sec-head">
+      <h2>网关模型清单<em id="modelsRealmTag"></em><em id="availModelCount"></em></h2>
+      <div class="sec-tools">
+        <span id="modelPickActions" class="page-nav-exclude sec-tools-group"><button class="sec mini" onclick="applyModelPickAction('all')">全选</button><button class="sec mini" onclick="applyModelPickAction('none')">全不选</button><button class="sec mini" onclick="applyModelPickAction('invert')">反选</button><button class="sec mini" id="btnSaveModelSelection" onclick="saveModelSelection()">保存勾选</button><span id="modelSelectionStatus" class="sec-status"></span></span>
+        <!-- 手动刷新：强制走一次上游 /v3/config（只在当前视图的版本上，用该
+             版本的账号），成功后本表立即重载。服务端同一版本 30s 冷却。 -->
+        <button class="sec mini" id="btnRefreshModels" onclick="refreshModelCatalog(this)"
+                title="立即从上游 API 重新拉取当前视图版本的模型清单（不走缓存；同一版本 30 秒内只能刷一次）">刷新模型清单</button>
+      </div>
+    </div>
+    <!-- 勾选语义（静态说明）：复选框只决定「一键配置」把哪些模型写进 DSH 等
+         客户端，不改网关路由（未勾选的模型在网关侧照常可用）。选择是全局一份，
+         不按版本视图分开；服务端没存过时按「全部勾选」画（= 升级前行为）。 -->
+    <div class="console-filterbar acct-filterbar" aria-label="模型清单筛选">
+      <input id="modelCatalogFilter" class="console-search" type="search" placeholder="搜索模型 ID、名称或能力" aria-label="搜索模型清单" oninput="MODEL_CATALOG_FILTER=this.value;renderAvailableModels()">
+      <span class="console-filter-count" id="modelCatalogFilterCount"></span>
+      <button type="button" class="sec mini" onclick="clearModelCatalogFilter()">清除筛选</button>
+    </div>
+    <p id="modelPickHint" class="hint"
+         title="勾选结果适用于所有上游出口，只影响一键配置时写入客户端的模型清单。"><span>保存勾选后，重新执行一键配置并重启客户端。</span>
+      <span id="modelPickGlobalHint" hidden>WorkBuddy 国际版未保存过勾选时，按账号档位确定默认模型。</span>
+      <span id="modelPickMiniMaxHint" hidden>先在名称栏启用模型，再勾选写入客户端。</span></p>
+    <!-- 清单来源横幅：API 获取 → 绿色状态条（附刷新时间）；非 API（项目默认
+         信息/缓存文件）→ 黄色警示「模型、倍率数据可能不一致」。内容由
+         /panel/model-catalog 的 catalog 字段驱动，见 renderModelsSourceLine。 -->
+    <div id="modelsSourceLine" class="source-line"></div>
+    <div class="next-table-scroll">
+      <table id="modelsTable" class="data-cards models-table">
+        <thead>
+          <tr>
+            <th class="t">客户端模型 ID</th>
+            <th class="t">名称</th>
+            <th class="c">计费 / 优惠</th>
+            <th class="c">模型能力</th>
+            <th class="c">上下文窗口</th>
+            <th class="c">最大输出</th>
+            <th class="t">思考档位</th>
+            <th class="t">默认采样参数</th>
+            <th id="modelAliasTh" class="t" title="客户端用这个名字调用时，网关按本行的模型 ID 转发。留空 = 对外名称就是模型 ID 本身。填的名字不必出现在本清单里。">对外名称</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  </div><!-- /pageGateway -->
+  

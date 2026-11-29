@@ -133,9 +133,12 @@ has(narrow, '.acct-name', /white-space:normal;overflow:visible;text-overflow:cli
 // 标签（媒体号池 / 任务 / 备注 / 分组 / 禁用模型）同理。
 has(narrow, '.note-chip', /max-width:100%;white-space:normal/, '手机上标签不得超出卡片，长备注要能折行');
 
-// 数据格：活动 / 出口 / 权重 / 积分各占半行，三个用量数字并排一行，操作独占整行。
-for (const col of ['acct-activity', 'acct-slot', 'acct-weight', 'acct-credit']) {
+// 出口和权重并排。活动与积分各占整行，便于读全状态和数值。
+for (const col of ['acct-slot', 'acct-weight']) {
   has(narrow, 'table.account-cards td.' + col, /grid-column:span 3/, '窄屏「' + col + '」格应占半行');
+}
+for (const col of ['acct-activity', 'acct-credit']) {
+  has(narrow, 'table.account-cards td.' + col, /grid-column:span 6/, '窄屏「' + col + '」格应占整行');
 }
 has(narrow, 'table.account-cards td.num', /grid-column:span 2/, '窄屏请求 / Token / 缓存应并排三列');
 has(narrow, 'table.account-cards td.acct-actions', /grid-column:span 6/, '窄屏操作格应独占整行');

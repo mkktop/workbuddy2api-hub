@@ -7,8 +7,8 @@
  *
  * 这里只钉启动链的结构，不重复 DOM 渲染测试：
  *   1. 启动时 loadSettings 必须带 deferSecondary，设置页自己的刷新不能带；
- *   2. 核心的 loadAccounts + refresh 必须先完成；
- *   3. 模型 / 调度器 / 智能体可用性放在后台 Promise 里，不参与首屏 await；
+ *   2. 根据当前页取数据，总览不请求运行详情和其他页的列表；
+ *   3. 设置与账号的一次性启动请求不能被页面定时器重复执行；
  *   4. 启动时 loadAccounts 必须带 deferActivity，活动记录回来后再重绘。
  *
  * Run with Node: node tests/_test_overview_boot_latency.js
@@ -36,26 +36,17 @@ assert.ok(/loadAccounts\(false, \{deferActivity: true\}\)/.test(boot),
 
 const settingsAt = boot.indexOf('loadSettings(false, {deferSecondary: true})');
 const initRealmAt = boot.indexOf('await initRealm()');
-const coreAt = boot.indexOf('await Promise.all([\n    loadAccounts(false, {deferActivity: true}),\n    initialTab');
-const secondaryAt = boot.indexOf('const secondary = Promise.all([');
-assert.ok(settingsAt >= 0 && initRealmAt > settingsAt,
-  '设置读取后仍需先确定 realm');
-assert.ok(secondaryAt > initRealmAt, '非首屏请求应在 realm 确定后再启动');
-assert.ok(coreAt > secondaryAt, '核心首屏数据必须单独等待，不能混进 secondary');
-assert.ok(boot.indexOf("if(initialTab === 'analytics') switchMainTab(initialTab)") < coreAt);
-assert.ok(boot.includes("initialTab === 'analytics' ? Promise.resolve() : refresh()"));
-
-for(const name of ['loadModels()', 'loadAgentModelSelection()',
-                   'loadSchedulerStatus()', 'loadAgentsAvailability()']){
-  assert.ok(boot.slice(secondaryAt, coreAt).includes(name),
-    '非首屏请求应放进 secondary：' + name);
+const activateAt = boot.indexOf('switchMainTab(initialTab, {initial: true})');
+assert.ok(settingsAt >= 0 && initRealmAt > settingsAt && activateAt > initRealmAt,
+  '设置和渠道加载后再启动当前页');
+for(const name of ['loadModels()', 'loadAgentModelSelection()', 'loadSchedulerStatus()', 'refresh()']){
+  assert.ok(!boot.slice(0, boot.indexOf('/* ---- 页面区块导航')).includes(name),
+    '启动时由目标页决定是否加载：' + name);
 }
 
 const settingsFn = functionBody('loadSettings');
-assert.ok(/if\(opts && opts\.deferSecondary\)\{[\s\S]*?loadQuotaScanCatalog\(\)\.then\(renderQuotaScanModels\)/.test(settingsFn),
-  'loadSettings 的 deferSecondary 必须把额度目录改成后台加载');
-assert.ok(/else \{\s*await loadQuotaScanCatalog\(\);/.test(settingsFn),
-  '设置页普通刷新仍必须等待额度目录');
+assert.match(settingsFn, /if\(!opts\?\.deferSecondary\) await loadQuotaScanCatalog\(\);/,
+  '只在设置页加载额外的额度目录');
 
 const accountsFn = functionBody('loadAccounts');
 assert.ok(/const activityPromise = loadActivityToday\(\);/.test(accountsFn),

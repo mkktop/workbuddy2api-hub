@@ -421,11 +421,13 @@ assert.deepStrictEqual(labels(gateway), ['账号', '最近请求', '成长任务
 // 每个页面各自一份侧栏，互不串台
 const pageSettings = document.getElementById('pageSettings');
 api.initPageNav(pageSettings);
-assert.deepStrictEqual(pageSettings.querySelectorAll('.page-nav-item').map(b => b.textContent),
-  ['甲', '乙', '丙'], 'settings 的导航来自 settings 的区块');
+assert.ok(!pageSettings.querySelector('.page-sidebar'), '设置页使用分类和跳转菜单，不建立第二套导航');
+const mediaPage = attach(pageEl('pageMedia', [sectionEl('甲'), sectionEl('乙'), sectionEl('丙')]));
+api.initPageNav(mediaPage);
+assert.deepStrictEqual(labels(mediaPage), ['甲', '乙', '丙'], '媒体页只显示自己的区块');
 assert.deepStrictEqual(labels(gateway), ['账号', '最近请求', '成长任务', '高级设置'],
   '给别的页面建栏不该动到 gateway 的侧栏');
-assert.notStrictEqual(pageSettings.querySelector('.page-sidebar'), gateway.querySelector('.page-sidebar'),
+assert.notStrictEqual(mediaPage.querySelector('.page-sidebar'), gateway.querySelector('.page-sidebar'),
   '每个页面有各自的侧栏容器');
 
 /* ---- 10. 侧栏可收起 ---- */

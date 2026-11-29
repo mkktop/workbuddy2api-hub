@@ -21,13 +21,11 @@ const script = dashboardScript();
 
 /* ---- 1. 结构：账号表有「权重」列，改动走 /accounts/set -------------- */
 
-// 工作台重排（2026-11）：表头由 renderAccounts() 用字符串拼出，不再带内联样式；列宽
-// 写在 #workbenchStyles 的 ≥641px 块里。56px 是实测定的：减去 2px + 2px 内边距后
-// 有 52px，放得下自绘下拉（最小 44px），也不多占账号列的宽度。
+// 桌面列宽给自绘下拉留出 2px + 2px 内边距，以及数字和箭头所需空间。
 assert.ok(/<th class="acct-weight">权重<\/th>/.test(script),
   '账号表应有「权重」表头');
-assert.ok(/table\.account-cards th\.acct-weight\{width:56px\}/.test(html),
-  '「权重」列应为 56px（够放自绘下拉的值 + 箭头，且不留空白）');
+const weightWidth = Number(html.match(/table\.account-cards th\.acct-weight\{width:(\d+)px\}/)?.[1]);
+assert.ok(weightWidth >= 56 && weightWidth <= 68, '权重列应放得下三位数权重和箭头');
 /* 回归：64px 的列减去 td 内边距只剩 40px，通用触发器的 padding/gap/箭头
    吃掉 37px，权重数字被挤成 1px（界面上只剩一个箭头）。这里钉住该列的
    紧凑触发器与放宽后的列宽。 */

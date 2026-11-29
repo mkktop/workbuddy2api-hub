@@ -26,8 +26,8 @@ const script = dashboardScript();
 /* ---- 0. 结构 ------------------------------------------------------------ */
 
 assert.ok(/const ACCT_PAGE_SIZE = 50;/.test(script), '账号表每页 50 个');
-assert.ok(/setInterval\(\(\) => \{ if\(!document\.hidden && accountsTabActive\(\)\) loadAccounts\(true\); \}, 15000\)/.test(script),
-  '15 秒账号轮询要同时看 document.hidden 与 accountsTabActive，并以轮询身份调用');
+assert.ok(/setInterval\(\(\) => \{ if\(PANEL_READY && !document\.hidden && accountsTabActive\(\)\) loadAccounts\(true\); \}, 15000\)/.test(script),
+  '15 秒账号轮询只在已登录且可见的账号相关页运行');
 assert.ok(!/getJSON\('\/accounts\?realm=all', [^)]*POLL_READ/.test(script),
   '/accounts 不能走 POLL_READ：响应里有带凭据的代理地址，必须 no-store');
 assert.ok(!/postJSON\('\/accounts\/credits', \{\}\)/.test(script),

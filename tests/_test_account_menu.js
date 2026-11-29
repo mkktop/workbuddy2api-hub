@@ -110,8 +110,9 @@ function menuHtml(){
 // 被搬进菜单的操作（有标签时标签自己仍是可点的快捷入口，见第 3 节的转义用例）。
 const row = api.accountRow(Object.assign({}, ACCT,
   {note: '', group: '', tasksEnabled: false, disabledModels: []}));
-check('行内应只有「测试 / 启停 / ⋯」三个按钮',
-  (row.match(/<button /g) || []).length === 3, row);
+const actions = row.match(/<div class="acct-actions-col">(.*?)<\/div>/)?.[1] || '';
+check('操作列应只有「测试 / 启停 / ⋯」三个按钮',
+  (actions.match(/<button /g) || []).length === 3, row);
 check('行内缺少「测试」按钮', row.includes('class="sec mini" onclick="testAccount(&quot;uid-menu-1&quot;, this)">测试</button>'));
 check('行内缺少启停按钮', /onclick="toggleAccount\(&quot;uid-menu-1&quot;,(true|false),this\)">(启用|停用)<\/button>/.test(row), row);
 check('行内缺少「⋯」按钮',

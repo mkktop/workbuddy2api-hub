@@ -1,0 +1,255 @@
+/* 只在总览给页面着色，保留根节点的普通主题供其他页面读取。 */
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] body{
+  --sct-paper:#050505; --sct-ink-rgb:242,242,242;
+  --sct-hair:rgba(242,242,242,.14); --sct-hair-strong:rgba(242,242,242,.36);
+  --sct-soft:rgba(242,242,242,.06); --sct-soft-2:rgba(242,242,242,.11);
+  --sct-glow:0 0 14px rgba(242,242,242,.38),0 0 2px rgba(242,242,242,.6);
+  --sct-mono:ui-monospace,"SF Mono","Cascadia Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono","Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Hiragino Sans GB",monospace;
+  --panel:#0a0a0a; --panel2:#111111; --panel3:#181818; --fg:#f2f2f2; --dim:#a6a6a6; --dim-light:#919191;
+  --accent:var(--fg); --accent2:#e0e0e0; --think:#b4b4b4;
+  --bg:var(--sct-paper); --header-bg:var(--bg); --on-accent:var(--bg);
+  --line:var(--sct-hair); --line-hover:var(--sct-hair-strong);
+  --accent-hover:var(--fg); --accent-soft:var(--sct-soft); --accent-selected-bg:var(--sct-soft-2);
+  --accent2-soft:var(--sct-soft); --warn:var(--fg); --warn-soft:var(--sct-soft);
+  --bad:var(--fg); --bad-soft:var(--sct-soft-2); --bad-selected-bg:var(--bad-soft);
+  --think-soft:var(--sct-soft); --shadow-sm:none; --shadow:none;
+  --green:var(--fg); --gold:var(--fg); --red:var(--fg); --blue:var(--fg);
+  --danger-bg:var(--sct-soft); --danger-border:var(--line-hover);
+  --radius-card:6px; --radius-control:5px;
+  --sct-screen-pad:clamp(12px,1.6vw,28px);
+  color:var(--fg);color-scheme:dark;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"][data-theme="light"] body{
+  --sct-paper:#eeeeee; --sct-ink-rgb:17,17,17;
+  --sct-hair:rgba(17,17,17,.2); --sct-hair-strong:rgba(17,17,17,.44);
+  --sct-soft:rgba(17,17,17,.06); --sct-soft-2:rgba(17,17,17,.11);
+  --sct-glow:0 0 12px rgba(17,17,17,.26),0 0 2px rgba(17,17,17,.4);
+  --panel:#f7f7f7; --panel2:#e7e7e7; --panel3:#d8d8d8; --fg:#111111; --dim:#535353; --dim-light:#686868;
+  --accent2:#2a2a2a; --think:#4a4a4a;
+  color-scheme:light;
+}
+
+
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #nextContent > main{max-width:2000px;padding-inline:clamp(12px,1.6vw,28px)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] .next-brand-mark{background:var(--fg);color:var(--bg);box-shadow:none}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] .next-nav-item.active{box-shadow:inset 2px 0 var(--fg)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] a.next-side-link svg{fill:currentColor}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] .next-status-dot{box-shadow:var(--sct-glow)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] :is(#pageOverview,#nextTopbar) :is(.badge,.realm-badge-intl,.realm-badge-cn,.realm-badge-codearts){
+  color:var(--fg)!important;background:var(--sct-soft)!important;border-color:var(--line-hover)!important;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #pageOverview .badge.warn{border-style:dashed!important}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #pageOverview .badge.bad{border-style:double!important}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] main > footer{display:none}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #pageOverview :is(a,button):focus-visible{outline:1px solid var(--fg);outline-offset:2px}
+
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #pageOverview:fullscreen,
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"].sanctum-expanded #pageOverview{
+  width:100%;height:100%;padding:var(--sct-screen-pad);
+  overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--fg);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"].sanctum-expanded{overflow:hidden}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"].sanctum-expanded #pageOverview{position:fixed;inset:0;z-index:1600}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"].sanctum-expanded :is(#nextSidebar,#nextTopbar,#nextBottomNav){visibility:hidden}
+@media (min-width:1001px){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage{
+    --sct-scene-height:100%;
+    height:max(460px,calc(100dvh - 116px));
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #pageOverview:fullscreen #sanctumStage,
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"].sanctum-expanded #sanctumStage{
+    height:max(448px,calc(100dvh - 2 * var(--sct-screen-pad)));
+  }
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-fullscreen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-fullscreen svg{width:15px;height:15px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-live-flow:not([hidden]){
+  display:grid;gap:6px;padding:12px 16px;border-bottom:1px solid var(--sct-hair);
+  background:var(--sct-soft);font:11px/1.45 var(--sct-mono);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-active-row{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-active-row::before{
+  content:'';height:5px;width:5px;border:1px solid var(--fg);border-radius:50%;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-active-row.is-streaming::before{background:var(--fg);box-shadow:var(--sct-glow)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-active-model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-active-state{color:var(--dim);white-space:nowrap}
+
+/* ---- 总览：实时浑天仪、调用序列和七项读数 ---- */
+html:not([data-ui="next"][data-skin="sanctum"][data-main-tab="overview"]) #sanctumStage{display:none!important}
+/* 调用序列独立滚动，舞台不走通用窗口限高和首行吸顶。 */
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage{
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,27vw,428px);
+  margin:0;max-height:none;padding:0;overflow:hidden;border:1px solid var(--sct-hair-strong);border-radius:6px!important;
+  background:var(--panel);box-shadow:0 16px 44px rgba(0,0,0,.16);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumScene{
+  grid-area:1 / 1;display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;height:var(--sct-scene-height);
+  position:static;padding:0;background:transparent;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-viewport{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:
+    radial-gradient(ellipse at 50% 50%,rgba(var(--sct-ink-rgb),.075),transparent 70%),
+    linear-gradient(151deg,transparent 28%,rgba(var(--sct-ink-rgb),.042) 50%,transparent 72%),
+    var(--sct-paper);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-viewport::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(to right,rgba(var(--sct-ink-rgb),.034) 1px,transparent 1px),
+    linear-gradient(to bottom,rgba(var(--sct-ink-rgb),.034) 1px,transparent 1px);
+  background-size:48px 48px;background-position:center;
+  mask-image:radial-gradient(ellipse 59% 68% at center,#000,transparent 88%);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumCanvas{
+  position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumCanvas:active{cursor:grabbing}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner{
+  position:absolute;width:18px;height:18px;pointer-events:none;border:0 solid var(--sct-hair-strong);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.tl{top:12px;left:24px;border-top-width:1px;border-left-width:1px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.tr{top:12px;right:24px;border-top-width:1px;border-right-width:1px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.bl{bottom:12px;left:24px;border-bottom-width:1px;border-left-width:1px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.br{bottom:12px;right:24px;border-bottom-width:1px;border-right-width:1px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 24px 14px;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage :is(.sct-actions,.sct-view-actions){display:flex;gap:7px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-actions{flex-wrap:wrap}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-btn{
+  appearance:none;border:1px solid var(--sct-hair-strong);background:var(--sct-soft);color:var(--fg);
+  cursor:pointer;font-family:var(--sct-mono);font-size:11px;line-height:1.3;min-height:32px;padding:6px 10px;border-radius:4px;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-btn:hover{border-color:var(--fg);background:var(--sct-soft-2)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-btn:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-hint{font-family:var(--sct-mono);font-size:10px;color:var(--dim);text-align:right}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-tip{
+  position:absolute;z-index:4;pointer-events:none;max-width:min(280px,calc(100% - 16px));padding:7px 10px;
+  border:1px solid var(--sct-hair-strong);border-radius:4px;background:var(--panel);color:var(--fg);
+  font-family:var(--sct-mono);font-size:11px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage [hidden].sct-tip{display:none}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-fallback{
+  position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;
+  font-family:var(--sct-mono);font-size:12px;color:var(--dim);pointer-events:none;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumScene[data-live="1"] .sct-fallback{display:none}
+
+/* 右栏随场景保持等高，历史条目在栏内滚动。 */
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-ledger{
+  grid-area:1 / 2;display:flex;flex-direction:column;min-width:0;height:var(--sct-scene-height);
+  border-left:1px solid var(--sct-hair);background:linear-gradient(var(--sct-soft),transparent 96px),var(--panel);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:17px 16px;border-bottom:1px solid var(--sct-hair);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-panel-title{margin:0;color:var(--fg);font-family:var(--sct-mono);font-size:14px;letter-spacing:.05em}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-feed{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 7px;border:1px solid var(--sct-hair);
+  border-radius:4px;font-family:var(--sct-mono);font-size:10px;color:var(--dim);white-space:nowrap;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-feed::before{
+  content:'';width:6px;height:6px;border:1px solid currentColor;border-radius:50%;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-feed.is-live{color:var(--fg)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-feed.is-live::before{background:currentColor;box-shadow:var(--sct-glow)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-ledger-rows{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--sct-hair-strong) transparent}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row{
+  display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:5px 8px;align-items:center;
+  padding:11px 16px;border-bottom:1px solid var(--sct-hair);
+  font-family:var(--sct-mono);font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;
+  transition:background .12s ease;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row:focus-visible{outline-offset:-2px}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row:hover,
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row.is-focus{background:var(--accent-soft);color:var(--fg)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row.is-fail{cursor:pointer}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row.is-new{animation:sctRowIn .6s ease-out}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-mark{
+  display:grid;place-items:center;align-self:start;width:16px;height:16px;line-height:1;
+  color:var(--fg);border:1px solid var(--sct-hair-strong);border-radius:3px;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-mark.ok{background:var(--fg);border-color:var(--fg);color:var(--panel)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-mark.bad{border-color:var(--fg);font-weight:700}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-mark.mute{border-style:dashed;color:var(--dim)}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-model{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-meta{color:var(--fg);white-space:nowrap}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row-detail{
+  grid-column:2 / -1;display:flex;align-items:baseline;gap:2px 7px;flex-wrap:wrap;font-size:10px;color:var(--dim);
+  line-height:1.45;overflow-wrap:anywhere;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-empty{
+  display:grid;align-content:center;justify-items:center;gap:7px;min-height:100%;padding:24px 20px;
+  text-align:center;font-size:12px;color:var(--dim);line-height:1.55;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-empty::before{
+  content:'';width:32px;height:32px;margin-bottom:5px;border:1px solid var(--sct-hair-strong);
+  border-radius:50%;box-shadow:inset 0 0 0 6px var(--sct-soft);
+  background:
+    linear-gradient(var(--sct-hair-strong),var(--sct-hair-strong)) center/12px 1px,
+    linear-gradient(var(--sct-hair-strong),var(--sct-hair-strong)) center/1px 12px;
+  background-repeat:no-repeat;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-empty strong{color:var(--fg);font-size:14px;font-weight:600}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-panel-foot{
+  padding:10px 16px;border-top:1px solid var(--sct-hair);font-size:11px;color:var(--dim);
+}
+
+/* 七项读数的编号对应浑天仪由内向外的轨道。 */
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend{
+  grid-row:2;grid-column:1 / -1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin:0;
+  border-top:1px solid var(--sct-hair);background:var(--sct-hair);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-item{
+  display:flex;flex-direction:column;justify-content:space-between;gap:6px;
+  min-width:0;padding:12px 15px 15px;background:linear-gradient(var(--sct-soft),transparent),var(--panel);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-label{
+  font-size:11px;line-height:1.3;color:var(--dim);
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-numeral{
+  display:inline-block;margin-right:5px;font-family:var(--sct-mono);color:var(--fg);font-weight:600;
+}
+html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-value{
+  margin:0;font-family:var(--sct-mono);font-size:clamp(21px,2vw,34px);line-height:1.1;
+  letter-spacing:-.05em;color:var(--fg);font-variant-numeric:tabular-nums;
+}
+@media (max-width: 1000px){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage{grid-template-columns:minmax(0,1fr)}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumScene{height:clamp(400px,62svh,650px)}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-ledger{grid-area:3 / 1;border-left:0;border-top:1px solid var(--sct-hair);height:280px}
+}
+@media (max-width: 740px){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend{grid-template-columns:repeat(12,minmax(0,1fr))}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-item{grid-column:span 3}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-item:nth-child(n+5){grid-column:span 4}
+}
+@media (max-width: 480px){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumScene{height:clamp(340px,53svh,460px)}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-toolbar{padding-left:16px;padding-right:16px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-hint{display:none}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.tl,
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.bl{left:16px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.tr,
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-corner.br{right:16px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-item{padding:9px 8px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-numeral{display:block;margin:0 0 2px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-legend-value{font-size:16px}
+}
+@media (pointer: coarse){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage #sanctumCanvas{touch-action:pan-y}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-btn{min-height:40px}
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-hint{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  html[data-ui="next"][data-skin="sanctum"][data-main-tab="overview"] #sanctumStage .sct-row{animation:none!important;transition:none!important}
+}
+@keyframes sctRowIn{from{background:var(--accent-selected-bg)}to{background:transparent}}

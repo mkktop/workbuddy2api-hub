@@ -48,6 +48,7 @@ const EXPORTS = [
   'getLoginTimer: () => loginTimer', 'setLoginTimer: (t) => { loginTimer = t; }',
   'getLoginState: () => loginState', 'setLoginState: (s) => { loginState = s; }',
   'getPanelReady: () => PANEL_READY',
+  'setMainTab: (tab) => { currentMainTab = tab; }',
   'getLastRecentFp: () => lastRecentFp',
   'getLogEntries: () => logEntries', 'setLogEntries: (e) => { logEntries = e; }',
   'getLastLogId: () => lastLogId', 'setLastLogId: (v) => { lastLogId = v; }',
@@ -222,6 +223,7 @@ function check(ok, msg){
 
     // 显示币种（CNY/USD）不在行数据里，指纹必须把它算进去：切换币种时
     // setCostCurrency() 会就地重刷表格，被指纹挡住的话价格列会停在旧币种上。
+    api.setMainTab('runtime');
     check(current.includes('￥'), '人民币模式下价格列应带 ￥');
     api.setCostCurrency('USD');
     await new Promise(r => setImmediate(r));

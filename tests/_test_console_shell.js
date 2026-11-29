@@ -41,7 +41,8 @@ const navAt = html.indexOf('<nav class="next-nav"');
 const navBlock = html.slice(navAt, html.indexOf('</nav>', navAt));
 const navEntries = [...navBlock.matchAll(/<button type="button" class="next-nav-item" data-next-tab="([^"]+)" onclick="nextGo\('\1'\)">/g)]
   .map(m => m[1]);
-check(/if\(typeof switchMainTab === 'function'\) switchMainTab\(tab\);\s*nextSyncChrome\(nextCurrentTab\(\) \|\| tab\);/.test(script),
+check(/if\(typeof switchMainTab === 'function'\) switchMainTab\(tab\);/.test(script)
+   && /var result = originalSwitch\.apply\(this, arguments\);\s*nextSyncChrome\(nextCurrentTab\(\) \|\| tab\);/.test(script),
   'nextGo 应切页并同步壳的高亮');
 
 // 模型目录与请求记录各是独立页面，各有稳定锚点。

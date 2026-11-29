@@ -29,8 +29,6 @@ assert.ok(html.includes('id="workbuddyAccountsSection"'), 'WorkBuddy 账号区�
 assert.ok(html.includes('id="workbuddyDisabledSection"'), 'WorkBuddy 禁用区缺少可定位 id');
 assert.ok(html.includes('id="workbuddyActivitySection"'), 'WorkBuddy 活动区缺少可定位 id');
 
-assert.ok(/if\(r === "codearts"\)\{/.test(script),
-  'switchViewRealm 应有 codearts 分支');
 assert.ok(/preferredChannel\(viewFromUrl/.test(script),
   '深链应通过启用状态过滤');
 
@@ -57,8 +55,22 @@ try {
                                 models: [{id: 'GLM-5.2'}], accounts: [],
                                 base_url: 'http://codearts:7866'};
     window.REALM_OPTIONS = ['intl', 'cn', 'codearts'];
-    return {updateUI: updateUI, setViewRealm: setViewRealm,
-            switchViewRealm: switchViewRealm, realmLabel: realmLabel};
+    window.updateUI = updateUI;
+    function switchRequestNames(realm, page){
+      const calls = [];
+      currentMainTab = page;
+      const record = name => () => { calls.push(name); };
+      loadAgents = record('agents');
+      loadCodeartsOverview = record('codearts');
+      loadModels = record('models');
+      loadAnalytics = record('analytics');
+      refresh = record('usage');
+      loadAccounts = record('accounts');
+      loadGrowthTasks = record('growth');
+      loadSchedulerStatus = record('scheduler');
+      return switchViewRealm(realm).then(() => calls);
+    }
+    return {updateUI, setViewRealm, switchRequestNames, realmLabel};
   `)();
 } catch (e) {
   console.log = realLog;
@@ -102,4 +114,17 @@ assert.equal(byId('accountsRealmCodearts').hidden, true,
   '停用的渠道在账号页应隐藏');
 
 assert.equal(api.realmLabel('codearts'), 'CodeArts', 'CodeArts 出口名称');
-console.log('codearts switch assertions passed');
+
+(async () => {
+  assert.deepEqual(await api.switchRequestNames('codearts', 'accounts'), [], '停用的 CodeArts 不发请求');
+  window.REALM_OPTIONS.push('codearts');
+  for(const [page, expected] of [['accounts', ['codearts']], ['gateway', ['models']], ['agents', ['agents']]]){
+    api.setViewRealm('intl');
+    assert.deepEqual(await api.switchRequestNames('codearts', page), expected,
+      '切换渠道只加载当前页需要的数据');
+  }
+  console.log('codearts switch assertions passed');
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

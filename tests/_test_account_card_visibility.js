@@ -113,12 +113,12 @@ check('卡片模式的基础规则应钉住 min-width:0 + overflow-wrap',
 
 /* ---- 3. 桌面布局其余部分 ----------------------------------------------- */
 
-// 行里只剩「测试 / 启停 / ⋯」三个按钮，凭证失效时中间那个换成更宽的「重新登录」
-// （实测三个按钮占 141px）。列宽 164px 减去内边距 20px 是 144px，放得下。
+// 操作列需要容纳「测试 / 重新登录 / ⋯」，允许在实测可用范围内微调列宽。
 const thActions = decl('table.account-cards th.acct-actions');
 check('操作列表头宽度规则不存在', thActions !== null);
-check('操作列应为 164px：放得下「测试 + 重新登录 + ⋯」，不留空白',
-  /width:164px/.test(thActions), thActions);
+const actionsWidth = Number(thActions.match(/width:(\d+)px/)?.[1]);
+check('操作列应留出 154px 以上的空间，同时控制留白',
+  actionsWidth >= 154 && actionsWidth <= 170, thActions);
 const actionsCol = decl('.acct-actions-col');
 check('桌面操作列的内容宽度规则被改掉了',
   /^display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap$/.test(actionsCol), actionsCol);

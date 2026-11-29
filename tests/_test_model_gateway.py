@@ -22,6 +22,7 @@ ACCOUNTS = os.environ["ACCOUNTS_DIR"]
 
 import wb_minimax
 import wb_api_channels
+import wb_channels
 import wb_model_gateway as routing
 import wb_proxy as gateway
 import wb_settings as settings
@@ -132,6 +133,40 @@ class ModelGatewayTest(unittest.TestCase):
         _, bound = self.request("/v1/models", key=BOUND_KEY)
         self.assertEqual({row["route_id"] for row in bound["data"]}, {"wb-cn"})
         self.assertEqual(self.request("/v1/models", key=None)[0], 401)
+
+    def test_panel_channel_catalog_uses_registry_and_keeps_credentials_private(self):
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        status, view = self.request("/settings", extra_headers=panel)
+        self.assertEqual(status, 200)
+        self.assertEqual(view["channel_catalog"], wb_channels.panel_catalog())
+        self.assertEqual(set(view["channels"]), set(wb_channels.REALMS))
+        actual = {route for route in gateway.MODEL_GATEWAY.providers if route != "fixture"}
+        self.assertEqual(actual, set(wb_channels.BY_ROUTE))
+
+    def test_settings_validation_rolls_back_entire_submission_and_defers_effects(self):
+        path = Path(settings.settings_path(ACCOUNTS))
+        before = path.read_bytes()
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        body = {"stats_tz_beijing": True, "codearts": {"timeout_seconds": 17},
+                "schedule": {"daily_chat": ["13:21"], "buddy_checkin": {"min_seconds": 5}},
+                "api_key": "x"}
+        with patch.object(gateway, "configure_timezone") as configure:
+            with patch.object(gateway.wb_codearts, "pool_for") as pool_for:
+                self.assertEqual(self.request("/settings/save", body, extra_headers=panel)[0], 400)
+                self.assertEqual(path.read_bytes(), before)
+                configure.assert_not_called()
+                pool_for.assert_not_called()
+            self.addCleanup(settings.save, ACCOUNTS, json.loads(before))
+            body.pop("api_key")
+            with patch.object(settings.os, "replace", wraps=settings.os.replace) as replace:
+                status, view = self.request("/settings/save", body, extra_headers=panel)
+            writes = [c for c in replace.call_args_list if c.args[1] == str(path)]
+            self.assertEqual(len(writes), 1)
+            self.assertEqual(status, 200, view)
+            self.assertEqual(view["schedule"]["daily_chat"], ["13:21"])
+            self.assertEqual(view["schedule"]["buddy_checkin"]["min_seconds"], 5)
+            self.assertEqual(view["codearts"]["timeout_seconds"], 17)
+            configure.assert_called_once_with(True)
 
     def test_route_failures_stop_before_inference(self):
         cases = [("bare-model", 400, "invalid_model_id"),
@@ -601,6 +636,9 @@ class ModelGatewayTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("response.reasoning_summary_text.delta", result)
             self.assertEqual(self.request("/panel/deepseek/balance?uid=" + ids["deepseek"], extra_headers=panel),
+                             (200, {"is_available": True, "balances": [{"currency": "CNY", "total_balance": "12.00"}]}))
+            self.assertEqual(self.request("/panel/channel-balance?channel=deepseek&uid=" + ids["deepseek"],
+                                          extra_headers=panel),
                              (200, {"is_available": True, "balances": [{"currency": "CNY", "total_balance": "12.00"}]}))
             with patch.object(gateway.agents_module(), "integrate", return_value={}) as integrate:
                 status, result = self.request("/agents/apply", {

@@ -10,9 +10,7 @@
      4. 空状态与计数出自同一份过滤后的数据（另一侧有停用项也一样）；
      5. 每一行的类型/原因/恢复时间与改动前一致，正常账号不出现；
      6. 全页只允许存在一处 realm 过滤表达式，两个消费者共用它；
-     7. 真实的切换函数（switchViewRealm）在异步账号
-        重载**挂起或失败**时，也立刻把上一个 realm 的行清掉 —— 重画用的是已经
-        加载好的全量 window.ACCOUNTS，不等重载。
+     7. 真实的切换函数直接用已有账号重画，无需再请求同一份列表。
 
    Run with Node.
 */
@@ -23,11 +21,7 @@ const script = dashboardScript();
 // One shared fake DOM for every dashboard suite: tests/_dom_stub.js.
 const dom = require('./_dom_stub.js');
 
-// The switch paths re-enter the loaders, so the fetch stub is part of the
-// fixture: accountsReply decides whether the account reload answers, hangs or
-// fails, and accountsRequests counts the reloads that were issued - which is how
-// the last section proves the repaint did not come from a reload.
-let accountsReply = 'ok';      // 'ok' | 'pending' | 'fail'
+// Track account-list requests independently of rendering.
 let accountsRequests = 0;
 let realmReply = 'cn';
 
@@ -45,8 +39,6 @@ dom.installDom({
     const target = String(url);
     if(target.startsWith('/accounts?realm=all')){
       accountsRequests += 1;
-      if(accountsReply === 'pending') return new Promise(() => {});
-      if(accountsReply === 'fail') return Promise.reject(new Error('accounts reload failed'));
       return answer(payload({accounts: MIXED}));
     }
     if(target.startsWith('/accounts/credits')) return answer(payload({accounts: MIXED}));
@@ -58,6 +50,7 @@ dom.installDom({
 const api = new Function(script + `
   window.updateUI = updateUI;
   window.toast = toast;
+  currentMainTab = 'accounts';
   return {
     renderDisabled,
     disabledRows,
@@ -176,9 +169,7 @@ assert.deepEqual(api.accountsInView().map(a => a.uid),
                  CN_UIDS.concat(['cn-ok-0009', 'norealm-0010']),
                  'the shared filter is what the account cards get');
 
-// 8. The real switch paths repaint synchronously from the already-loaded list.
-//    The reload is left hanging or made to fail, so the rows below can only have
-//    come from the synchronous repaint - not from a completed reload.
+// 8. The real channel switch repaints synchronously from the loaded list.
 (async () => {
   const cnOnScreen = label => {
     assert.ok(shows(html(), 'cn-off-0001'), label + ': cn rows must be on screen');
@@ -194,36 +185,21 @@ assert.deepEqual(api.accountsInView().map(a => a.uid),
     assert.ok(!shows(html(), 'cn-off-0001'), 'no cn rows before the switch');
   }
 
-  // 8a. switchViewRealm(): the account reload never answers.
-  accountsReply = 'pending';
   accountsRequests = 0;
   armSwitch();
-  const hanging = api.switchViewRealm('cn');
-  hanging.catch(() => {});
-  cnOnScreen('hanging reload, right after switchViewRealm()');
-  assert.equal(accountsRequests, 1, 'the account reload was issued');
-  await Promise.resolve();
-  cnOnScreen('hanging reload, after a microtask');
+  const switched = api.switchViewRealm('cn');
+  cnOnScreen('right after switchViewRealm()');
+  await switched;
+  cnOnScreen('after switchViewRealm() settled');
+  assert.equal(accountsRequests, 0, 'switching views reuses the same account list');
 
-  // 8b. switchViewRealm(): the account reload fails. The rows are already
-  //     correct, and the failure cannot bring the previous realm's rows back.
-  accountsReply = 'fail';
-  accountsRequests = 0;
-  armSwitch();
-  const failing = api.switchViewRealm('cn');
-  failing.catch(() => {});
-  cnOnScreen('failing reload, right after switchViewRealm()');
-  await failing.catch(() => {});
-  cnOnScreen('failing reload, after it settled');
-
-  // 8c. Saving the legacy route must leave the account view and rows alone.
-  accountsReply = 'pending';
+  // Saving the legacy route must leave the account view and rows alone.
   accountsRequests = 0;
   realmReply = 'cn';
   api.setGatewayRealm('intl');
   armSwitch();
-  dom.byId('legacyRealmSelect').value = 'cn';
-  await api.saveLegacyRealm(dom.byId('saveLegacyRealmBtn'));
+  document.getElementById('legacyRealmSelect').value = 'cn';
+  await api.saveLegacyRealm(document.getElementById('saveLegacyRealmBtn'));
   assert.equal(api.view(), 'intl');
   assert.equal(accountsRequests, 0);
   assert.ok(shows(html(), 'intl-off-0005'));

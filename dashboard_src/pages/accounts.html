@@ -1,0 +1,148 @@
+  <div id="pageAccounts" class="main-page">
+  <div id="accountsHeader" class="page-head" hidden>
+    <div class="accounts-channel-picker">
+      <span id="accountsPickerLabel">账号渠道</span>
+      <div id="accountsRealmSwitch" class="realm-switch" role="group" aria-labelledby="accountsPickerLabel">
+        <!-- @channels accounts -->
+      </div>
+    </div>
+    <div class="sec-tools">
+      <button type="button" class="primary" onclick="addChannelAccount()">添加账号</button>
+      <button type="button" class="sec" id="workbuddyAddApiKey" onclick="openApiKeyModal()">添加 CodeBuddy Key</button>
+    </div>
+  </div>
+  <section id="accountsNoChannels" hidden>
+    <h2>尚未开启渠道</h2>
+    <p class="set-desc">在设置页开启渠道后，即可在这里添加或管理账号。</p>
+    <a class="sec" href="/?tab=settings&amp;group=api" onclick="switchMainTab('settings'); nextSettingsGroup('api'); return false">前往渠道设置</a>
+  </section>
+  <section id="minimaxAccountsSection" hidden>
+    <div class="sec-head">
+      <h2>MiniMax 套餐账号</h2>
+    </div>
+    <p class="set-desc" id="miniMaxAccountStatus"></p>
+    <form id="miniMaxAccountForm" class="minimax-account-form" onsubmit="saveMiniMaxAccount(event)" hidden>
+      <label class="field"><span class="field-label">账号名称</span><input id="miniMaxAccountName" maxlength="80"></label>
+      <label class="field"><span class="field-label">站点</span><select id="miniMaxRegion"><option value="cn">中国站</option><option value="global">国际站</option></select></label>
+      <label class="field"><span class="field-label">套餐 Key</span><input id="miniMaxPlanKey" type="password" autocomplete="new-password" placeholder="sk-cp-…"></label>
+      <button type="submit" class="primary">保存账号</button>
+      <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
+    </form>
+    <div id="miniMaxAccountRows"></div>
+  </section>
+  <section id="apiChannelAccountsSection" hidden>
+    <div class="sec-head"><h2 id="apiChannelAccountTitle">API 账号</h2></div>
+    <p id="apiChannelAccountHelp" class="set-desc"></p>
+    <form id="apiChannelAccountForm" class="minimax-account-form" onsubmit="saveApiChannelAccount(event)" hidden>
+      <label class="field"><span class="field-label">账号名称</span><input id="apiChannelAccountName" maxlength="80"></label>
+      <label class="field"><span class="field-label">上游 API Key</span><input id="apiChannelAccountKey" type="password" autocomplete="new-password" maxlength="512"></label>
+      <button type="submit" class="primary">保存账号</button>
+      <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
+    </form>
+    <div id="apiChannelAccountRows"></div>
+    <a id="apiChannelQuotaLink" target="_blank" rel="noopener noreferrer" hidden>查看套餐额度</a>
+  </section>
+  <!-- CodeArts 视图：账号池由本进程直接管理。 -->
+  <section id="codeartsAccountsSection" style="display:none">
+    <div class="sec-head">
+      <h2>CodeArts 账号<em id="codeartsAcctCount"></em></h2>
+      <div class="legend"><span>账号、token 续期、模型发现、冷却与签到都由本进程直接完成。</span></div>
+    </div>
+    <div class="toolbar">
+      <button class="sec" onclick="codeartsCheckinAll(this)">全员签到</button>
+      <button class="sec" onclick="refreshCodeartsCredits(this)">刷新积分</button>
+      <button class="sec" onclick="codeartsKeepalive(this)">保活</button>
+      <button class="sec" onclick="loadCodeartsOverview(true)">刷新</button>
+    </div>
+    <div id="codeartsAccounts"></div>
+  </section>
+  <section id="workbuddyAccountsSection">
+    <h2 title="多个账号按会话粘性 + 轮询使用；某个账号被上游拒绝时自动切到下一个">
+      <!-- 折叠开关：真按钮，所以键盘可达；aria-expanded、chevron
+           方向与正文可见性三者永远同步。标题与计数留在正文之外，收起时仍可见。 -->
+      <button type="button" class="disclosure" id="accountsToggle" aria-expanded="true"
+              aria-controls="accountsBody" onclick="toggleAccountsSection(event)"
+              title="折叠 / 展开账号区"><span class="disclosure-chevron" aria-hidden="true"></span>账号列表</button><em id="acctCount"></em>
+    </h2>
+    <div id="accountsBody" class="collapse">
+      <div class="collapse-inner">
+    <div class="console-filterbar acct-filterbar" aria-label="账号列表筛选">
+      <input id="accountSearchFilter" class="console-search" type="search" placeholder="搜索昵称、备注或 UID" aria-label="搜索账号" oninput="ACCOUNT_FILTERS.query=this.value;clearAccountSelection();renderAccounts()">
+      <select id="accountStatusFilter" aria-label="账号状态" onchange="ACCOUNT_FILTERS.status=this.value;clearAccountSelection();renderAccounts()">
+        <option value="">全部状态</option><option value="healthy">可用</option><option value="attention">需关注</option><option value="disabled">本地停用</option>
+      </select>
+      <select id="accountGroupFilter" aria-label="账号分组" onchange="ACCOUNT_FILTERS.group=this.value;clearAccountSelection();renderAccounts()">
+        <option value="">全部分组</option>
+      </select>
+      <select id="accountErrorFilter" aria-label="错误码" onchange="setAccountErrorFilter(this.value)">
+        <option value="">全部错误码</option>
+        <option value="11140">11140 · 账号封禁</option>
+        <option value="6004">6004 · 额度撞线</option>
+        <option value="401">401 · 凭证失效</option>
+        <option value="429">429 · 限流</option>
+      </select>
+      <span class="console-filter-count" id="accountFilterCount">全部账号</span>
+      <button type="button" class="sec mini" onclick="clearAccountFilters()">清除筛选</button>
+    </div>
+    <div class="toolbar" id="accountToolbar">
+    <div class="tb-group tb-checkin">
+    <button class="sec" id="btnCheckin" onclick="doCheckin(this)" style="display:none">Buddy 加油站签到</button>
+    <button class="sec" id="btnDailyChat" onclick="doDailyChat(this)" style="display:none">每日活跃打卡 (国际版)</button>
+    </div>
+    <div class="tb-group">
+    <!-- 桌面客户端自 2026-09-24 起把 token 改成加密存储（$wbEncrypted 信封）。
+         网关现在会从正在运行的桌面端进程内存里回收静态密钥来解密（只读、密钥
+         只留在内存里，实现见 wb_atrest.py），所以这个入口重新放出来。 -->
+    <button class="sec" id="btnScanDesktop" onclick="scanDesktop(this)">扫描桌面客户端</button>
+    <!-- 活动记录入口：只读 GET /activity/history，账号区自己的控件，不另开页面。 -->
+    <button class="sec" onclick="openActivityHistory()">签到记录</button>
+    <button class="sec" onclick="openImport()">导入</button>
+    <button class="sec" id="btnExport" onclick="exportAccounts(this)" title="有勾选时只导出勾选的账号，没有勾选时导出当前筛选结果的全部账号">导出</button>
+    </div>
+    <div class="tb-group tb-quick">
+    <button class="sec" onclick="fetchCredits(this)" title="有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新积分</button>
+    <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新上游访问凭证（相当于对每个账号点一次「刷新凭证」）；有勾选时只刷新勾选的账号，没有勾选时刷新当前筛选结果的全部账号">刷新凭证</button>
+    <button class="sec" onclick="testAccounts(this)" title="逐个真发一条最小请求，并同时检查本机到上游的网络：能分清「账号坏了」和「本机断网了」，测试通过还会清掉该账号的熔断/降权计数；有勾选时只测勾选的账号，没有勾选时测当前筛选结果的全部账号">测试</button>
+    <button class="sec tb-more-toggle" id="btnAcctMore" aria-expanded="false"
+            aria-controls="acctAdvancedTools" onclick="toggleAcctAdvanced(this)">批量操作<span class="tb-more-chev" aria-hidden="true"></span></button>
+    </div>
+    <!-- 开启号池隔离后显示号池筛选和移动操作。 -->
+    <div class="tb-group tb-pool" id="poolToolsGroup" hidden>
+    <select id="poolFilterSelect" class="mini-select pool-filter-select" onchange="poolFilter(this.value)" title="按号池筛选账号" aria-label="按号池筛选账号">
+      <option value="all">全部号池</option>
+      <option value="text">文本号池</option>
+      <option value="media">媒体号池</option>
+    </select>
+    <button class="sec" id="batchToMedia" onclick="batchPoolScope('media', this)" title="把勾选的账号批量移入媒体号池（只跑图片 / 视频）" disabled>移入媒体池</button>
+    <button class="sec" id="batchToText" onclick="batchPoolScope('text', this)" title="把勾选的账号批量移回文本号池（恢复文本模型）" disabled>移入文本池</button>
+    </div>
+    <div class="tb-advanced is-collapsed" id="acctAdvancedTools">
+    <div class="tb-group tb-bulk">
+    <button class="sec" onclick="autoAssignSlots(this)" title="把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响。有勾选时只处理勾选的账号">分配代理</button>
+    <button class="sec" id="btnProductAll" onclick="cycleAllProducts(this)" title="把目标账号的出站身份切到下一个：WB → VSC → CLI。有勾选时只切勾选的账号，没有勾选时切当前筛选结果的全部账号">切换所有出站身份：<span id="productAllLabel">WB</span></button>
+    <!-- 启用 / 停用 / 删除 三个按钮同属一个作用域：有勾选就是勾选的账号，没有
+         勾选就是当前筛选结果。上一版把「勾选启用 / 停用 / 删除」拆成独立按钮，
+         与这里的「启用 / 停用」重复，且没有勾选时是灰的、什么也做不了。 -->
+    <span class="tb-bulk-trio">
+    <button class="sec" id="btnBulkEnable" onclick="setAll(true, this)" title="有勾选时只启用勾选的账号，没有勾选时启用当前筛选结果的全部账号">启用</button>
+    <button class="sec" id="btnBulkDisable" onclick="setAll(false, this)" title="有勾选时只停用勾选的账号，没有勾选时停用当前筛选结果的全部账号">停用</button>
+    <button class="sec danger" id="btnBulkDelete" onclick="deleteAccounts(this)" title="有勾选时删除勾选的账号，没有勾选时删除当前筛选结果的全部账号；此操作不可撤销">删除</button>
+    </span>
+    <button class="sec" onclick="setCurrentGroup(true, this)">当前分组启用</button>
+    <button class="sec" onclick="setCurrentGroup(false, this)">当前分组停用</button>
+    <!-- 分组视图只换看法；分组本身仍在每行的「分组」chip 上设置。 -->
+    <button class="sec" id="btnAcctGroupView" onclick="toggleAccountGroupView(this)" aria-pressed="false"
+             title="按分组把账号列表切成可折叠的小节；想改分组，点每行账号上的「分组」">按分组查看</button>
+    </div>
+    </div>
+  </div>
+    <div id="accounts"></div>
+    <details id="workbuddyDisabledSection" hidden>
+      <summary>受限账号与模型<em id="disabledCount"></em></summary>
+      <div id="disabledList"></div>
+    </details>
+      </div>
+    </div>
+  </section>
+  </div><!-- /pageAccounts -->
+  

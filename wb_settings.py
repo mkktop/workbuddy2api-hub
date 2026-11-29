@@ -7,6 +7,7 @@ password is never stored in clear text - only a PBKDF2-SHA256 digest.
 Only the Python standard library is required.
 """
 
+from copy import deepcopy
 import fnmatch
 import hashlib
 import hmac
@@ -19,6 +20,7 @@ import threading
 import time
 
 import wb_time
+import wb_channels
 
 DEFAULT_PANEL_PASSWORD = "admin"
 PBKDF2_ROUNDS = 120_000
@@ -267,6 +269,7 @@ MAX_LOG_DB_MAX_BYTES = 100 * 1024 ** 3
 STATS_TZ_BEIJING_KEY = "stats_tz_beijing"
 
 _lock = threading.RLock()
+_draft = threading.local()
 
 
 def settings_path(accounts_dir):
@@ -331,6 +334,9 @@ def load(accounts_dir):
     so callers keep the previous "mutate freely" semantics.
     """
     path = settings_path(accounts_dir)
+    draft = getattr(_draft, "value", None)
+    if draft is not None and draft["path"] == os.path.abspath(path):
+        return deepcopy(draft["data"])
     try:
         info = os.stat(path)
         key = (path, info.st_mtime, info.st_size)
@@ -356,9 +362,14 @@ def load(accounts_dir):
 
 def save(accounts_dir, data):
     """Atomic write so a crash cannot leave a half-written settings file."""
+    path = settings_path(accounts_dir)
+    draft = getattr(_draft, "value", None)
+    if draft is not None and draft["path"] == os.path.abspath(path):
+        draft["data"] = deepcopy(data)
+        draft["dirty"] = True
+        return path
     with _lock:
         os.makedirs(accounts_dir, exist_ok=True)
-        path = settings_path(accounts_dir)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
@@ -367,6 +378,33 @@ def save(accounts_dir, data):
         # 改写的下一个 load() 一定重新读盘。
         _load_cache["key"] = None
         return path
+
+
+class SettingsTransaction:
+    """Stage existing setters against a private draft, then commit once."""
+
+    def __init__(self, accounts_dir):
+        self.accounts_dir = accounts_dir
+
+    def __enter__(self):
+        if getattr(_draft, "value", None) is not None:
+            raise RuntimeError("Nested settings transaction")
+        _lock.acquire()
+        try:
+            _draft.value = {"path": os.path.abspath(settings_path(self.accounts_dir)),
+                            "data": load(self.accounts_dir), "dirty": False}
+        except BaseException:
+            _lock.release()
+            raise
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        draft = _draft.value
+        del _draft.value
+        try:
+            if exc_type is None and draft["dirty"]:
+                save(self.accounts_dir, draft["data"])
+        finally:
+            _lock.release()
 
 
 def deep_merge(base, patch):
@@ -473,8 +511,8 @@ def ensure_launcher_key(accounts_dir):
 # Each key can be bound to one upstream realm, so several clients can hit
 # different exits at the same time instead of sharing the global switch.
 
-API_TEXT_CHANNELS = ("zhipu", "deepseek")
-TEXT_CHANNELS = ("intl", "cn", "minimax", "codearts") + API_TEXT_CHANNELS
+API_TEXT_CHANNELS = wb_channels.API_KEY_REALMS
+TEXT_CHANNELS = wb_channels.REALMS
 REALMS = ("",) + TEXT_CHANNELS
 
 
@@ -482,10 +520,14 @@ def channel_states(accounts_dir):
     data = load(accounts_dir)
     workbuddy = data.get("workbuddy_channels")
     workbuddy = workbuddy if isinstance(workbuddy, dict) else {}
-    states = {realm: workbuddy.get(realm) is not False for realm in ("intl", "cn")}
-    for realm in TEXT_CHANNELS[2:]:
-        config = data.get(realm)
-        states[realm] = isinstance(config, dict) and config.get("enabled") is True
+    states = {}
+    for channel in wb_channels.CHANNELS:
+        realm = channel.realm
+        if channel.settings_default:
+            states[realm] = workbuddy.get(realm) is not False
+        else:
+            config = data.get(realm)
+            states[realm] = isinstance(config, dict) and config.get("enabled") is True
     return states
 
 
@@ -497,7 +539,7 @@ def set_channel_states(accounts_dir, patch):
     with _lock:
         data = load(accounts_dir)
         for realm, enabled in patch.items():
-            field = "workbuddy_channels" if realm in ("intl", "cn") else realm
+            field = "workbuddy_channels" if wb_channels.BY_REALM[realm].settings_default else realm
             key = realm if field == "workbuddy_channels" else "enabled"
             current = data.get(field)
             data[field] = dict(current) if isinstance(current, dict) else {}
