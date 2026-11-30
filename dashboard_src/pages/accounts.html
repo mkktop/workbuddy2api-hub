@@ -63,6 +63,12 @@
       <h2>Trae 账号</h2>
       <p class="set-desc" id="traeAccountStatus"></p>
     </div>
+    <div class="toolbar">
+      <button type="button" class="primary" onclick="traeBrowserLogin(this)">浏览器授权登录</button>
+      <button type="button" class="sec" onclick="editTraeAccount()">手工填写凭证</button>
+      <span class="set-desc" id="traeOAuthStatus" role="status"></span>
+    </div>
+    <p class="set-desc">浏览器授权只适用于在本机打开面板：Trae 会把回调固定发往 127.0.0.1。远程部署请用「手工填写凭证」。</p>
     <form id="traeAccountForm" class="provider-account-form" onsubmit="saveTraeAccount(event)" hidden>
       <p class="set-desc">填写网页版抓到的 Cloud-IDE-JWT 与 refresh token；有 refresh token 时 JWT 到期会自动续期。</p>
       <label class="field"><span class="field-label">账号名称</span><input id="traeAccountName" maxlength="80"></label>

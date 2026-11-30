@@ -2401,6 +2401,13 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     'MiniMax 套餐 Key': 'MiniMax Subscription Key',
     'MiniMax 套餐账号': 'MiniMax subscription accounts',
     'Trae 账号': 'Trae accounts',
+    '浏览器授权登录': 'Sign in with browser',
+    '手工填写凭证': 'Enter credentials manually',
+    '浏览器授权只适用于在本机打开面板：Trae 会把回调固定发往 127.0.0.1。远程部署请用「手工填写凭证」。': 'Browser sign-in only works when the panel is opened on this machine: Trae always sends the callback to 127.0.0.1. For remote deployments, enter the credentials manually.',
+    '等待浏览器授权…': 'Waiting for browser sign-in…',
+    '浏览器拦截了授权窗口，请允许弹窗后重试': 'The browser blocked the sign-in window. Allow pop-ups and try again.',
+    '授权超时，请重新发起': 'Sign-in timed out. Please start again.',
+    '授权会话已过期，请重新发起': 'The sign-in session expired. Please start again.',
     '填写网页版抓到的 Cloud-IDE-JWT 与 refresh token；有 refresh token 时 JWT 到期会自动续期。': 'Paste the Cloud-IDE-JWT and refresh token captured from the Trae web client. With a refresh token, the JWT renews automatically.',
     'Cloud-IDE-JWT': 'Cloud-IDE-JWT',
     'Refresh Token': 'Refresh Token',
@@ -4007,6 +4014,13 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "MiniMax 套餐 Key": "MiniMax 方案 Key",
     "MiniMax 套餐账号": "MiniMax 方案帳號",
     "Trae 账号": "Trae 帳號",
+    "浏览器授权登录": "瀏覽器授權登入",
+    "手工填写凭证": "手動填寫憑證",
+    "浏览器授权只适用于在本机打开面板：Trae 会把回调固定发往 127.0.0.1。远程部署请用「手工填写凭证」。": "瀏覽器授權只適用於在本機開啟面板：Trae 會把回調固定送往 127.0.0.1。遠端部署請用「手動填寫憑證」。",
+    "等待浏览器授权…": "等待瀏覽器授權…",
+    "浏览器拦截了授权窗口，请允许弹窗后重试": "瀏覽器攔截了授權視窗，請允許彈窗後重試",
+    "授权超时，请重新发起": "授權逾時，請重新發起",
+    "授权会话已过期，请重新发起": "授權工作階段已過期，請重新發起",
     "填写网页版抓到的 Cloud-IDE-JWT 与 refresh token；有 refresh token 时 JWT 到期会自动续期。": "填寫網頁版抓到的 Cloud-IDE-JWT 與 refresh token；有 refresh token 時 JWT 到期會自動續期。",
     "Cloud-IDE-JWT": "Cloud-IDE-JWT",
     "Refresh Token": "Refresh Token",
@@ -7442,6 +7456,12 @@ footer:has(#logfile:empty){display:none}
       <h2>Trae 账号</h2>
       <p class="set-desc" id="traeAccountStatus"></p>
     </div>
+    <div class="toolbar">
+      <button type="button" class="primary" onclick="traeBrowserLogin(this)">浏览器授权登录</button>
+      <button type="button" class="sec" onclick="editTraeAccount()">手工填写凭证</button>
+      <span class="set-desc" id="traeOAuthStatus" role="status"></span>
+    </div>
+    <p class="set-desc">浏览器授权只适用于在本机打开面板：Trae 会把回调固定发往 127.0.0.1。远程部署请用「手工填写凭证」。</p>
     <form id="traeAccountForm" class="provider-account-form" onsubmit="saveTraeAccount(event)" hidden>
       <p class="set-desc">填写网页版抓到的 Cloud-IDE-JWT 与 refresh token；有 refresh token 时 JWT 到期会自动续期。</p>
       <label class="field"><span class="field-label">账号名称</span><input id="traeAccountName" maxlength="80"></label>
@@ -11029,6 +11049,79 @@ async function saveTraeAccount(event){
     if(button) button.disabled = false;
   }
 }
+
+// 浏览器授权：Trae 回调固定到 127.0.0.1:<网关端口>/authorize，面板轮询授权结果。
+let TRAE_OAUTH_TIMER = null;
+
+function setTraeOAuthStatus(text){
+  const el = document.getElementById('traeOAuthStatus');
+  if(el) el.textContent = text || '';
+}
+
+async function traeBrowserLogin(button){
+  clearInterval(TRAE_OAUTH_TIMER);
+  if(button) button.disabled = true;
+  try{
+    const started = await postJSON('/trae/oauth/start', {});
+    const win = window.open(started.url, 'trae-oauth', 'width=560,height=760');
+    if(!win){
+      toast('浏览器拦截了授权窗口，请允许弹窗后重试', 'bad');
+      if(button) button.disabled = false;
+      return;
+    }
+    setTraeOAuthStatus('等待浏览器授权…');
+    pollTraeOAuth(started.trace, button);
+  }catch(error){
+    toast('发起授权失败: ' + error.message, 'bad');
+    setTraeOAuthStatus('');
+    if(button) button.disabled = false;
+  }
+}
+
+function pollTraeOAuth(trace, button){
+  const deadline = Date.now() + 5 * 60 * 1000;
+  TRAE_OAUTH_TIMER = setInterval(async function(){
+    if(Date.now() > deadline){
+      clearInterval(TRAE_OAUTH_TIMER);
+      setTraeOAuthStatus('授权超时，请重新发起');
+      if(button) button.disabled = false;
+      return;
+    }
+    try{
+      const row = await getJSON('/panel/trae/oauth/status?trace=' + encodeURIComponent(trace));
+      if(row.status === 'done'){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('授权成功：' + (row.account || ''));
+        toast('Trae 授权成功：' + (row.account || ''), 'ok');
+        if(button) button.disabled = false;
+        await loadSettings();
+        renderTraeAccounts(window.VIEW_REALM);
+      }else if(row.status === 'error'){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('');
+        toast('授权失败: ' + (row.message || '未知原因'), 'bad');
+        if(button) button.disabled = false;
+      }
+    }catch(error){
+      // 404 表示会话已过期，其余错误继续轮询到截止时间。
+      if(/404/.test(error.message || '')){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('授权会话已过期，请重新发起');
+        if(button) button.disabled = false;
+      }
+    }
+  }, 1500);
+}
+
+window.addEventListener('message', function(event){
+  const data = event.data;
+  if(!data || data.type !== 'trae-oauth') return;
+  if(!data.success) return;
+  setTraeOAuthStatus('授权成功：' + (data.account || ''));
+  if(typeof loadSettings === 'function'){
+    loadSettings().then(function(){ renderTraeAccounts(window.VIEW_REALM); });
+  }
+});
 
 function accountResourceMeter(label, value, detail = ''){
   const known = Number.isFinite(value) && value >= 0 && value <= 100;

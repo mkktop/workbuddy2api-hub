@@ -1,6 +1,6 @@
 ## Unreleased
 
-- **Trae CN 渠道**：新增 `wb_trae.py` 与 `trae/` 出口，作为与 WorkBuddy、CodeArts、MiniMax 对等的文本渠道。账号保存 Cloud-IDE-JWT 与 refresh token，JWT 临近过期时自动调用 `ExchangeToken` 续期并回写 `settings.json`；模型目录取自网页版 `GET /api/remote/v1/models`（5 分钟缓存，失败沿用上次结果）；对话走 remote 两步式会话（`chat_sessions` + `events`），把累积快照转成标准 Chat SSE、思考内容转 `reasoning_content`、`<opencode_tool_call>` 文本块转 `tool_calls`，并映射 `token_usage`。面板新增账号表单、有效期徽标、运行页渠道卡片与模型表「订阅积分」标签；额度按 `trae:unpriced` 记账。新增 `tests/_test_trae.py`（设置、目录、续期、SSE 转换与网关端到端）。
+- **Trae CN 渠道**：新增 `wb_trae.py` 与 `trae/` 出口，作为与 WorkBuddy、CodeArts、MiniMax 对等的文本渠道。账号支持**浏览器授权登录**（Trae 回调固定落在 `127.0.0.1:<端口>/authorize`，面板轮询授权结果并自动入库；远程部署仍可手工粘贴 JWT），也可以手工保存 Cloud-IDE-JWT 与 refresh token，JWT 临近过期时自动调用 `ExchangeToken` 续期并回写 `settings.json`；模型目录取自网页版 `GET /api/remote/v1/models`（5 分钟缓存，失败沿用上次结果）；对话走 remote 两步式会话（`chat_sessions` + `events`），把累积快照转成标准 Chat SSE、思考内容转 `reasoning_content`、`<opencode_tool_call>` 文本块转 `tool_calls`，并映射 `token_usage`。面板新增账号表单、有效期徽标、运行页渠道卡片与模型表「订阅积分」标签；额度按 `trae:unpriced` 记账。新增 `tests/_test_trae.py`（设置、目录、续期、SSE 转换、浏览器授权与网关端到端）。
 
 ## v2.4.6
 

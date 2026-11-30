@@ -958,6 +958,79 @@ async function saveTraeAccount(event){
   }
 }
 
+// 浏览器授权：Trae 回调固定到 127.0.0.1:<网关端口>/authorize，面板轮询授权结果。
+let TRAE_OAUTH_TIMER = null;
+
+function setTraeOAuthStatus(text){
+  const el = document.getElementById('traeOAuthStatus');
+  if(el) el.textContent = text || '';
+}
+
+async function traeBrowserLogin(button){
+  clearInterval(TRAE_OAUTH_TIMER);
+  if(button) button.disabled = true;
+  try{
+    const started = await postJSON('/trae/oauth/start', {});
+    const win = window.open(started.url, 'trae-oauth', 'width=560,height=760');
+    if(!win){
+      toast('浏览器拦截了授权窗口，请允许弹窗后重试', 'bad');
+      if(button) button.disabled = false;
+      return;
+    }
+    setTraeOAuthStatus('等待浏览器授权…');
+    pollTraeOAuth(started.trace, button);
+  }catch(error){
+    toast('发起授权失败: ' + error.message, 'bad');
+    setTraeOAuthStatus('');
+    if(button) button.disabled = false;
+  }
+}
+
+function pollTraeOAuth(trace, button){
+  const deadline = Date.now() + 5 * 60 * 1000;
+  TRAE_OAUTH_TIMER = setInterval(async function(){
+    if(Date.now() > deadline){
+      clearInterval(TRAE_OAUTH_TIMER);
+      setTraeOAuthStatus('授权超时，请重新发起');
+      if(button) button.disabled = false;
+      return;
+    }
+    try{
+      const row = await getJSON('/panel/trae/oauth/status?trace=' + encodeURIComponent(trace));
+      if(row.status === 'done'){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('授权成功：' + (row.account || ''));
+        toast('Trae 授权成功：' + (row.account || ''), 'ok');
+        if(button) button.disabled = false;
+        await loadSettings();
+        renderTraeAccounts(window.VIEW_REALM);
+      }else if(row.status === 'error'){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('');
+        toast('授权失败: ' + (row.message || '未知原因'), 'bad');
+        if(button) button.disabled = false;
+      }
+    }catch(error){
+      // 404 表示会话已过期，其余错误继续轮询到截止时间。
+      if(/404/.test(error.message || '')){
+        clearInterval(TRAE_OAUTH_TIMER);
+        setTraeOAuthStatus('授权会话已过期，请重新发起');
+        if(button) button.disabled = false;
+      }
+    }
+  }, 1500);
+}
+
+window.addEventListener('message', function(event){
+  const data = event.data;
+  if(!data || data.type !== 'trae-oauth') return;
+  if(!data.success) return;
+  setTraeOAuthStatus('授权成功：' + (data.account || ''));
+  if(typeof loadSettings === 'function'){
+    loadSettings().then(function(){ renderTraeAccounts(window.VIEW_REALM); });
+  }
+});
+
 function accountResourceMeter(label, value, detail = ''){
   const known = Number.isFinite(value) && value >= 0 && value <= 100;
   const title = esc(label);

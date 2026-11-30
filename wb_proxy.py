@@ -23046,7 +23046,8 @@ def _release_key_slot(key_entry):
 BODYLESS_PANEL_POSTS = ("/console/toggle", "/shutdown", "/updates/check",
                         "/updates/install", "/quota-scan/run",
                         "/settings/restriction/reset",
-                        "/settings/device-token/reload")
+                        "/settings/device-token/reload",
+                        "/trae/oauth/start")
 
 def _routed_workbuddy_models(realm):
     for model, meta in fetch_models(realm=realm):
@@ -24154,12 +24155,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/oauth/callback":
             # 华为云 OAuth 浏览器回调：不带面板会话，靠 ticket_id/secret 匹配会话。
             return self._get_codearts_oauth_callback(query)
+        if path == "/authorize":
+            # Trae 网页授权回调：Trae 固定回调到 127.0.0.1:<port>/authorize，
+            # 不带面板会话，靠 login_trace_id 匹配面板里发起的授权。
+            return self._get_trae_oauth_callback(query)
         if self._is_panel_route(path) and not self._panel_ok():
             return self._error(401, "panel password required", "invalid_request_error")
         if path in ("/", "/dashboard", "/ui"):
             return self._get_dashboard()
         if path == "/panel/status":
             return self._get_panel_status()
+        if path == "/panel/trae/oauth/status":
+            return self._get_trae_oauth_status(query)
         if path in ("/panel/deepseek/balance", "/panel/channel-balance"):
             realm = "deepseek" if path == "/panel/deepseek/balance" else query.get("channel", [""])[0]
             return self._get_channel_balance(realm, query.get("uid", [""])[0])
@@ -27527,6 +27534,60 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _route_trae_oauth_start(self):
+        port = getattr(self.server, "server_port", 8788) or 8788
+        callback = "http://127.0.0.1:%d/authorize" % port
+        trace, url = wb_trae.authorize_url(callback)
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return self._json(200, {"trace": trace, "url": url, "callback": callback,
+                                "local": host in ("127.0.0.1", "localhost", "::1", "")})
+
+    def _get_trae_oauth_status(self, query):
+        # 轮询接口属于面板管理面：即使路径不在 _is_panel_route 的通配列表里，
+        # 也要求同一份面板会话令牌。
+        if not self._panel_ok():
+            return self._error(401, "panel password required", "invalid_request_error")
+        trace = (query.get("trace") or [""])[0]
+        row = wb_trae.oauth_status(trace)
+        if row is None:
+            return self._error(404, "oauth session was not found or has expired")
+        return self._json(200, row)
+
+    def _get_trae_oauth_callback(self, query):
+        try:
+            ok, message, trace, account = wb_trae.accept_oauth_callback(
+                query, ACCOUNTS_DIR)
+        except Exception as exc:
+            ok, message, trace, account = False, "授权处理失败：%s" % exc, "", ""
+        title = "授权成功" if ok else "授权失败"
+        color = "#3fbf7f" if ok else "#ff7b72"
+        safe = (str(message).replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace('"', "&quot;"))
+        payload = json.dumps({"type": "trae-oauth", "success": bool(ok),
+                              "message": str(message), "trace": trace,
+                              "account": account}, ensure_ascii=False)
+        payload = payload.replace("<", "\\u003c")
+        raw = ("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\">"
+               "<title>Trae 授权</title><body style=\"margin:0;background:#0f1117;"
+               "color:#e8eaed;font:15px -apple-system,Segoe UI,sans-serif;display:flex;"
+               "align-items:center;justify-content:center;min-height:100vh\">"
+               "<div style=\"max-width:420px;padding:28px;border:1px solid #2d3140;"
+               "border-radius:10px;background:#1a1d28\"><h2 style=\"margin:0 0 10px;"
+               "font-size:18px;color:" + color + "\">" + title + "</h2>"
+               "<p style=\"color:#9aa0b0;line-height:1.6;margin:0 0 12px\">"
+               + safe + "</p><p style=\"color:#6b7280;font-size:13px;margin:0\">"
+               "授权结果已发送到面板，可以关闭这个窗口。</p>"
+               "<script>try{if(window.opener)window.opener.postMessage(" + payload
+               + ",'*')}catch(e){}setTimeout(function(){try{window.close()}catch(e){}},"
+               "1500)</script></div></body></html>")
+        body = raw.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _get_codearts_overview(self):
         cfg = wb_codearts.load_config(ACCOUNTS_DIR)
         try:
@@ -29536,6 +29597,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._handle_settings_save()
+        if path == "/trae/oauth/start":
+            # 面板里点「浏览器授权登录」：生成 Trae 授权地址，回调固定落在
+            # 127.0.0.1:<本机端口>/authorize。body 已在分发前排空。
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._route_trae_oauth_start()
         if path == "/settings/device-token/reload":
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")

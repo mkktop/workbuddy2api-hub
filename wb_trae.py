@@ -20,6 +20,7 @@ import time
 import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import urlencode
 from http.client import HTTPException
 
 import wb_settings
@@ -35,6 +36,8 @@ API_HOSTS = {"cn": "https://trae-api-cn.mchost.guru",
 AUTH_HOSTS = {"cn": "https://api.trae.cn", "sg": "https://api.trae.ai"}
 ORIGINS = {"cn": "https://solo.trae.cn", "sg": "https://solo.trae.ai"}
 CLIENT_ID = "ono9krqynydwx5"
+AUTH_URL = "https://www.trae.cn/authorization"
+OAUTH_TTL = 600
 REMOTE_PATH = "/api/remote/v1"
 MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
 DOCS_URL = "https://www.trae.cn/"
@@ -77,6 +80,8 @@ _STYLE_PROMPT = (
 _lock = threading.Lock()
 _refresh_locks = {}
 _catalog = {}
+_oauth = {}
+_oauth_lock = threading.Lock()
 _dispatch_lock = threading.Lock()
 _dispatch_order = count()
 _last_used = {}
@@ -273,16 +278,10 @@ def _refresh_lock(uid):
         return gate
 
 
-def _refresh_token(account, config, accounts_dir=None):
-    """用 refresh token 换新的 Cloud-IDE-JWT，并尽量落盘。"""
-    refresh_token = str(account.get("refresh_token") or "")
-    if not refresh_token:
-        raise _error(API_HOSTS[DEFAULT_EDITION], 401,
-                     "Trae 凭证已过期，且没有 refresh token 可用")
-    edition, auth_host, _base = _hosts(account, config)
-    user_id = str(account.get("user_id") or "")
-    url = auth_host + "/cloudide/api/v3/trae/oauth/ExchangeToken"
-    body = {"ClientID": CLIENT_ID, "RefreshToken": refresh_token,
+def _exchange_token(auth_host, refresh_token, user_id="", client_id=CLIENT_ID):
+    """把 refresh token 换成新的 Cloud-IDE-JWT（ExchangeToken）。"""
+    url = auth_host.rstrip("/") + "/cloudide/api/v3/trae/oauth/ExchangeToken"
+    body = {"ClientID": client_id or CLIENT_ID, "RefreshToken": refresh_token,
             "ClientSecret": "-", "UserID": user_id}
     try:
         with _open(url, {"Content-Type": "application/json",
@@ -297,10 +296,26 @@ def _refresh_token(account, config, accounts_dir=None):
     token = result.get("Token") or result.get("token") or ""
     if not token:
         raise _error(url, 502, "Trae 凭证续期失败", retry_account=True)
-    new_refresh = result.get("RefreshToken") or result.get("refreshToken") or refresh_token
-    expires_at = jwt_expiry(token) or _normalize_expire(
-        result.get("TokenExpireAt") or result.get("tokenExpireAt"))
-    updates = {"jwt": token, "refresh_token": new_refresh,
+    return {"token": token,
+            "refresh_token": result.get("RefreshToken") or result.get("refreshToken")
+            or refresh_token,
+            "expires_at": jwt_expiry(token) or _normalize_expire(
+                result.get("TokenExpireAt") or result.get("tokenExpireAt")),
+            "user_id": result.get("UserID") or result.get("userId") or user_id,
+            "client_id": result.get("ClientID") or result.get("clientId") or client_id}
+
+
+def _refresh_token(account, config, accounts_dir=None):
+    """用 refresh token 换新的 Cloud-IDE-JWT，并尽量落盘。"""
+    refresh_token = str(account.get("refresh_token") or "")
+    if not refresh_token:
+        raise _error(API_HOSTS[DEFAULT_EDITION], 401,
+                     "Trae 凭证已过期，且没有 refresh token 可用")
+    edition, auth_host, _base = _hosts(account, config)
+    result = _exchange_token(auth_host, refresh_token,
+                             str(account.get("user_id") or ""))
+    expires_at = result["expires_at"]
+    updates = {"jwt": result["token"], "refresh_token": result["refresh_token"],
                "expires_at": int(expires_at) if expires_at else None}
     account.update(updates)
     if accounts_dir:
@@ -308,7 +323,7 @@ def _refresh_token(account, config, accounts_dir=None):
             wb_settings.update_trae_token(accounts_dir, account["uid"], **updates)
         except Exception:
             pass
-    return token
+    return result["token"]
 
 
 def _token(account, config, accounts_dir=None, *, force=False):
@@ -347,6 +362,158 @@ def _with_token(account, config, accounts_dir, call):
         _close_quietly(exc)
     token = _token(account, config, accounts_dir, force=True)
     return call(token)
+
+
+# --------------------------------------------------------------- 浏览器授权
+
+def _query_value(value):
+    if isinstance(value, list):
+        return str(value[0]) if value else ""
+    return "" if value is None else str(value)
+
+
+def _query_json(value):
+    text = _query_value(value)
+    if not text:
+        return {}
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _prune_oauth(now):
+    for key, row in list(_oauth.items()):
+        if now - row["at"] > OAUTH_TTL * 2:
+            _oauth.pop(key, None)
+
+
+def authorize_url(callback_url):
+    """生成 Trae 网页授权地址；返回 (trace_id, url)。
+
+    回调必须落在 `http://127.0.0.1:<port>/authorize`（Trae 客户端的固定
+    约定），所以浏览器授权只适用于本机打开面板的场景；远程部署仍可用手工
+    JWT 导入。
+    """
+    trace = str(uuid.uuid4())
+    device_id = str(uuid.uuid4().int % 10 ** 19).zfill(19)
+    machine_id = uuid.uuid4().hex
+    params = {
+        "login_version": "1", "auth_from": "solo", "login_channel": "native_ide",
+        "plugin_version": "2.3.24254", "auth_type": "local",
+        "client_id": CLIENT_ID, "redirect": "0", "login_trace_id": trace,
+        "auth_callback_url": callback_url,
+        "machine_id": machine_id, "device_id": device_id,
+        "x_device_id": device_id, "x_machine_id": machine_id,
+        "x_device_brand": "Mac14,7", "x_device_type": "mac",
+        "x_os_version": "macOS 26.4.1", "x_env": "",
+        "x_app_version": "0.1.7", "x_app_type": "stable",
+        "hide_saas_login": "true",
+    }
+    with _oauth_lock:
+        now = time.time()
+        _prune_oauth(now)
+        _oauth[trace] = {"at": now, "status": "pending", "message": "", "account": ""}
+    return trace, AUTH_URL + "?" + urlencode(params)
+
+
+def oauth_status(trace):
+    with _oauth_lock:
+        row = _oauth.get(trace)
+        if row is None:
+            return None
+        return {"status": row["status"], "message": row["message"],
+                "account": row["account"],
+                "expired": time.time() - row["at"] > OAUTH_TTL}
+
+
+def _claim_trace(trace):
+    with _oauth_lock:
+        now = time.time()
+        if trace:
+            return trace if trace in _oauth else ""
+        # 个别回调不带 trace：只有在恰好一个待授权会话时才认领（并限时）。
+        pending = [key for key, row in _oauth.items()
+                   if row["status"] == "pending" and now - row["at"] <= OAUTH_TTL]
+        return pending[0] if len(pending) == 1 else ""
+
+
+def _finish_oauth(trace, status, message, account=""):
+    if not trace:
+        return
+    with _oauth_lock:
+        row = _oauth.get(trace)
+        if row is not None:
+            row.update({"status": status, "message": message, "account": account})
+
+
+def _upsert_oauth_account(accounts_dir, patch):
+    config = wb_settings.trae_config(accounts_dir)
+    existing = None
+    if patch.get("user_id"):
+        existing = next((account for account in config["accounts"]
+                         if account.get("user_id") == patch["user_id"]), None)
+    if existing is None:
+        existing = next((account for account in config["accounts"]
+                         if account.get("jwt") == patch.get("jwt")), None)
+    if existing is not None:
+        patch = dict(patch, uid=existing["uid"])
+    return wb_settings.set_trae_account(accounts_dir, patch)
+
+
+def accept_oauth_callback(query, accounts_dir):
+    """处理 Trae 授权回调；返回 (ok, message, trace, account_name)。"""
+    values = {key: _query_value(value) for key, value in (query or {}).items()}
+    trace = (values.get("loginTraceID") or values.get("login_trace_id")
+             or values.get("loginTraceId") or "")
+    claimed = _claim_trace(trace)
+    trace = claimed or trace
+    if not claimed:
+        return False, "授权会话不存在或已过期，请回到面板重新发起授权", trace, ""
+    user_jwt = _query_json(values.get("userJwt") or values.get("user_jwt"))
+    user_info = _query_json(values.get("userInfo") or values.get("user_info"))
+    token = str(user_jwt.get("Token") or user_jwt.get("token") or "")
+    refresh = str(user_jwt.get("RefreshToken") or user_jwt.get("refreshToken")
+                  or values.get("refreshToken") or values.get("refresh_token") or "")
+    user_id = str(user_info.get("UserID") or user_info.get("userId")
+                  or user_info.get("userID") or values.get("userId") or "").strip()
+    region = str(user_info.get("Region") or values.get("region") or "CN").upper()
+    client_id = str(user_jwt.get("ClientID") or user_jwt.get("clientId") or CLIENT_ID)
+    if not token and refresh:
+        auth_host = str(values.get("host") or (AUTH_HOSTS["sg"] if region not in
+                                               ("CN", "") else AUTH_HOSTS["cn"]))
+        try:
+            exchanged = _exchange_token(auth_host, refresh, user_id, client_id)
+        except HTTPError as exc:
+            message = "Trae 授权码兑换失败：%s" % (exc.reason or exc)
+            _finish_oauth(trace, "error", message)
+            return False, message, trace, ""
+        token = exchanged["token"]
+        refresh = exchanged["refresh_token"] or refresh
+        user_id = str(exchanged["user_id"] or user_id).strip()
+    if not token:
+        message = "未收到有效的 Trae 授权凭证，请确认已在浏览器里登录 trae.cn"
+        _finish_oauth(trace, "error", message)
+        return False, message, trace, ""
+    edition = "cn" if region in ("CN", "") else "sg"
+    name = str(user_info.get("ScreenName") or user_info.get("screenName")
+               or user_info.get("UserName") or "").strip()[:80]
+    if not name:
+        name = ("Trae " + user_id)[:80] if user_id else "Trae 账号"
+    try:
+        config = _upsert_oauth_account(accounts_dir, {
+            "name": name, "edition": edition, "jwt": token,
+            "refresh_token": refresh, "user_id": user_id, "enabled": True})
+    except ValueError as exc:
+        message = "保存 Trae 账号失败：%s" % exc
+        _finish_oauth(trace, "error", message)
+        return False, message, trace, ""
+    account = next((row for row in config["accounts"]
+                    if row.get("user_id") == user_id), None)
+    account_name = account["name"] if account else name
+    _finish_oauth(trace, "done", "授权成功", account_name)
+    return True, "授权成功", trace, account_name
 
 
 # --------------------------------------------------------------------- 目录

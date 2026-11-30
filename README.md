@@ -174,7 +174,9 @@ CodeArts 的模型 ID 按上游目录**精确匹配**：`deepseek-v4.1-flash` �
 
 ### Trae CN
 
-在「账号 → Trae」添加账号，填写网页版 Trae CN 登录态里的 **Cloud-IDE-JWT**；如果同时填写 **Refresh Token**，网关会在 JWT 到期前 30 分钟自动调用 `ExchangeToken` 续期并把新凭证写回 `accounts/settings.json`，不需要手工重填。站点可选中国站或国际站。User ID 留空时从 JWT 的 `data.id` 读取。
+在「账号 → Trae」可以点 **浏览器授权登录**：面板会打开 Trae 官方授权页，登录后凭证自动写入，不需要手工抄 token。Trae 把授权回调固定发往 `http://127.0.0.1:<端口>/authorize`，所以浏览器授权只适用于**在本机打开面板**；网关装在 NAS / 服务器上时，请用「手工填写凭证」或把面板通过 `http://127.0.0.1:8788` 转发到本机再授权。
+
+手工添加账号时填写网页版登录态里的 **Cloud-IDE-JWT**；如果同时填写 **Refresh Token**，网关会在 JWT 到期前 30 分钟自动调用 `ExchangeToken` 续期并把新凭证写回 `accounts/settings.json`，不需要手工重填。站点可选中国站或国际站。User ID 留空时从 JWT 的 `data.id` 读取。
 
 - 网关使用网页版 remote 协议（`POST /api/remote/v1/chat_sessions` + `GET .../events`），把累积快照转换成标准 Chat SSE；`<opencode_tool_call>` 文本块会转成 `tool_calls`，不会漏进正文。
 - 模型目录来自账号的 `GET /api/remote/v1/models`，模型 ID 形如 `trae/Kimi-K3`；目录含账号可见的上下文与输出上限、图片与思考档位能力，按 5 分钟缓存，刷新失败时沿用上次结果。

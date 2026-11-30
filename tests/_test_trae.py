@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -383,6 +384,72 @@ class TraePanelSettingsTests(unittest.TestCase):
             self.apply({"trae_account": {"jwt": "not a jwt"}})
 
 
+class TraeOAuthTests(unittest.TestCase):
+    """浏览器授权：授权 URL 契约、回调落库、旧流程 refreshToken 兑换。"""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="wb-trae-oauth-")
+        T._oauth.clear()
+
+    def test_authorize_url_contract(self):
+        trace, url = T.authorize_url("http://127.0.0.1:8788/authorize")
+        self.assertTrue(url.startswith(T.AUTH_URL + "?"))
+        query = parse_qs(urlsplit(url).query)
+        self.assertEqual(query["client_id"], [T.CLIENT_ID])
+        self.assertEqual(query["auth_callback_url"],
+                         ["http://127.0.0.1:8788/authorize"])
+        self.assertEqual(query["login_trace_id"], [trace])
+        self.assertEqual(query["auth_type"], ["local"])
+        self.assertEqual(query["redirect"], ["0"])
+
+    def test_callback_stores_account(self):
+        trace, _url = T.authorize_url("http://127.0.0.1:8788/authorize")
+        jwt = make_jwt("user-9", 3600)
+        ok, message, got, account = T.accept_oauth_callback({
+            "userJwt": json.dumps({"Token": jwt,
+                                   "RefreshToken": "refresh-oauth-1"}),
+            "userInfo": json.dumps({"UserID": "user-9", "Region": "CN",
+                                    "ScreenName": "测试号"}),
+            "loginTraceID": trace,
+        }, self.dir)
+        self.assertTrue(ok, message)
+        self.assertEqual(got, trace)
+        self.assertEqual(account, "测试号")
+        stored = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(stored["user_id"], "user-9")
+        self.assertEqual(stored["edition"], "cn")
+        self.assertTrue(stored["enabled"])
+        self.assertEqual(T.oauth_status(trace)["status"], "done")
+
+    def test_callback_rejects_unknown_trace(self):
+        T.authorize_url("http://127.0.0.1:8788/authorize")
+        ok, _message, _trace, _account = T.accept_oauth_callback({
+            "userJwt": json.dumps({"Token": make_jwt("user-x")}),
+            "loginTraceID": "not-a-pending-trace"}, self.dir)
+        self.assertFalse(ok)
+        self.assertEqual(S.trae_config(self.dir)["accounts"], [])
+
+    def test_old_flow_exchanges_refresh_token(self):
+        fake = FakeTrae()
+        base = fake.start()
+        self.addCleanup(fake.stop)
+        fake.exchange_token = {"Result": {"Token": make_jwt("user-7", 7200),
+                                          "RefreshToken": "refresh-rotated-1"}}
+        trace, _url = T.authorize_url("http://127.0.0.1:8788/authorize")
+        ok, message, _trace, _account = T.accept_oauth_callback({
+            "refreshToken": "refresh-old-1234",
+            "loginTraceID": trace,
+            "host": base,
+            "userInfo": json.dumps({"UserID": "user-7", "Region": "CN"}),
+        }, self.dir)
+        self.assertTrue(ok, message)
+        stored = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(stored["refresh_token"], "refresh-rotated-1")
+        self.assertEqual(stored["user_id"], "user-7")
+        self.assertEqual(fake.body("/ExchangeToken")["RefreshToken"],
+                         "refresh-old-1234")
+
+
 class TraeGatewayTests(unittest.TestCase):
     """从真实 HTTP 入口走一遍：Key → 路由 → open_chat → OpenAI SSE。"""
 
@@ -445,6 +512,45 @@ class TraeGatewayTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(payload["choices"][0]["message"]["content"], "hello")
         self.assertEqual(payload["usage"]["total_tokens"], 5)
+
+    def test_browser_oauth_flow_through_gateway(self):
+        panel = gateway.PANEL.create()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
+                                          timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/trae/oauth/start", "{}",
+                     {"Content-Type": "application/json",
+                      "X-Panel-Token": panel})
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        started = json.loads(response.read().decode("utf-8"))
+        self.assertIn("login_trace_id", started["url"])
+        query = urlencode({
+            "userJwt": json.dumps({"Token": make_jwt("user-browser", 3600),
+                                   "RefreshToken": "refresh-browser-1"}),
+            "userInfo": json.dumps({"UserID": "user-browser", "Region": "CN",
+                                    "ScreenName": "浏览器号"}),
+            "loginTraceID": started["trace"],
+        })
+        conn.request("GET", "/authorize?" + query)
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        page = response.read().decode("utf-8")
+        self.assertIn("授权成功", page)
+        stored = [account for account in S.trae_config(ACCOUNTS)["accounts"]
+                  if account["user_id"] == "user-browser"]
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0]["name"], "浏览器号")
+        conn.request("GET", "/panel/trae/oauth/status?trace=" + started["trace"])
+        response = conn.getresponse()
+        self.assertEqual(response.status, 401)
+        response.read()
+        conn.request("GET", "/panel/trae/oauth/status?trace=" + started["trace"],
+                     headers={"X-Panel-Token": panel})
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(response.read().decode("utf-8"))["status"],
+                         "done")
 
     def test_models_listing_uses_trae_route(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
