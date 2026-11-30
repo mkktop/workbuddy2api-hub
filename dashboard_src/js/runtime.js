@@ -9,6 +9,9 @@ function renderConsoleAccountHealth(accts){
       const subscriptions = window.MINIMAX_ACCOUNTS || [];
       const enabled = window.MINIMAX_PLAN?.enabled ? subscriptions.filter(account => account.enabled).length : 0;
       groups.push({label, total: subscriptions.length, ok: enabled, qualifier: '启用'});
+    }else if(realm === 'trae'){
+      const accounts = window.TRAE_ACCOUNTS || [];
+      groups.push({label, total: accounts.length, ok: accounts.filter(account => account.enabled).length, qualifier: '启用'});
     }else if(API_TEXT_CHANNELS.includes(realm)){
       const accounts = window.API_CHANNEL_ACCOUNTS?.[realm] || [];
       groups.push({label, total: accounts.length, ok: accounts.filter(account => account.enabled).length, qualifier: '启用'});

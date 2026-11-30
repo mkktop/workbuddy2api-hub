@@ -878,6 +878,7 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .rea
 #pageGateway #modelPickActions{gap:4px;padding:3px;background:var(--panel2);border-radius:var(--radius-control)}
 #pageGateway #modelSelectionStatus:empty{display:none}
 .realm-badge-minimax{color:var(--think);font-weight:700}
+.realm-badge-trae{color:var(--accent2);font-weight:700}
 #tabMiniMax[hidden],#minimaxAccountsSection[hidden],
 #tabMiniMax .badge[hidden],.realm-switch button[hidden],.realm-card[hidden],#apiChannelAccountsSection[hidden]{display:none}
 .provider-account-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}

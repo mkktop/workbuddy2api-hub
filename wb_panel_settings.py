@@ -7,6 +7,7 @@ import wb_codearts
 import wb_minimax
 import wb_settings
 import wb_time
+import wb_trae
 
 
 class Rejected(Exception):
@@ -874,6 +875,13 @@ def _channels(accounts_dir, payload, reply, after_commit):
                 accounts_dir, payload["api_channel_account"])
         except ValueError as exc:
             raise Rejected(400, str(exc), "invalid_request_error")
+    if "trae_account" in payload:
+        try:
+            config = wb_settings.set_trae_account(accounts_dir, payload["trae_account"])
+        except ValueError as exc:
+            raise Rejected(400, str(exc), "invalid_request_error")
+        reply["trae"] = wb_trae.public_config(config)
+        reply["trae_accounts"] = wb_trae.public_accounts(config)
     if "codearts" in payload:
         raw = payload.get("codearts")
         if not isinstance(raw, dict):
@@ -885,7 +893,8 @@ def _channels(accounts_dir, payload, reply, after_commit):
             raise Rejected(400, str(exc), "invalid_request_error")
         after_commit("codearts_models")
         after_commit("codearts_overview")
-    if {"channels", "minimax", "codearts", "api_channel_account"} & payload.keys():
+    if {"channels", "minimax", "trae_account", "codearts",
+            "api_channel_account"} & payload.keys():
         after_commit("reconcile_realm")
     new_key = payload.get("api_key")
     if new_key is not None:

@@ -1,0 +1,1429 @@
+"""Trae CN / 国际站渠道：网页版 remote 会话协议（Cloud-IDE-JWT）。
+
+上游不是 OpenAI 兼容接口，而是两步式会话：先 `POST /chat_sessions` 建一次
+回合，再 `GET /chat_sessions/{id}/events` 读事件流。本模块把这段协议包成
+网关的 `open_chat(payload) -> (OpenAI SSE 流, 账号, 实际思考档位)`，下游的
+日志、用量、计费与面板都按 OpenAI chunk 复用，不需要另开处理器。
+
+凭证只有 Cloud-IDE-JWT（会过期），靠 refresh token 调 ExchangeToken 续期；
+账号记录保存在 accounts/settings.json 的 `trae` 键下。
+"""
+
+import base64
+import binascii
+from hashlib import sha256
+from itertools import count
+import json
+import re
+import threading
+import time
+import uuid
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from http.client import HTTPException
+
+import wb_settings
+
+
+ROUTE = "trae"
+EDITIONS = ("cn", "sg")
+DEFAULT_EDITION = "cn"
+# 模型网关（`/api/remote/v1/models`、会话与事件都在这里）。
+API_HOSTS = {"cn": "https://trae-api-cn.mchost.guru",
+             "sg": "https://core-normal.trae.ai"}
+# OAuth/凭证主机：`ExchangeToken` 只在这里，模型网关不暴露该路由。
+AUTH_HOSTS = {"cn": "https://api.trae.cn", "sg": "https://api.trae.ai"}
+ORIGINS = {"cn": "https://solo.trae.cn", "sg": "https://solo.trae.ai"}
+CLIENT_ID = "ono9krqynydwx5"
+REMOTE_PATH = "/api/remote/v1"
+MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
+DOCS_URL = "https://www.trae.cn/"
+CLIENT_TYPE = "web"
+LANGUAGE = {"cn": "zh-CN", "sg": "en"}
+REGION = {"cn": "CN", "sg": "US"}
+APP_VERSION = "1.0.0.1229"
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36")
+REFRESH_AHEAD = 1800          # 距过期不足 30 分钟就先续期
+CATALOG_TTL = 300
+CATALOG_RETRY = 30
+MAX_QUERY_CHARS = 400_000     # 上游对超长 query 会静默断流，本地先截断
+
+_LEVELS = ("light", "high", "extra_high")
+_EFFORT_ALIASES = {
+    "minimal": "light", "min": "light", "low": "light", "light": "light",
+    "medium": "high", "mid": "high", "normal": "high", "default": "high",
+    "high": "high", "xhigh": "extra_high", "x-high": "extra_high",
+    "extra_high": "extra_high", "extra-high": "extra_high",
+    "very_high": "extra_high", "max": "extra_high", "maximum": "extra_high",
+    "ultra": "extra_high",
+}
+_PUBLIC_EFFORTS = {"light": "low", "high": "medium", "extra_high": "xhigh"}
+_MODEL_ID = re.compile(r"[^\s\x00-\x1f\x7f]{1,256}")
+_TOOL_BLOCK = re.compile(r"<opencode_tool_call>\s*(\{.*?\})\s*</opencode_tool_call>",
+                         re.DOTALL)
+_TOOL_TAG = "<opencode_tool_call>"
+_TOOL_CLOSE = "</opencode_tool_call>"
+_STYLE_PROMPT = (
+    "Response format: your visible reply must contain only the final answer. "
+    "Start with the result itself. Never begin with a restatement of the request "
+    "or a description of your plan. Do not write sentences about the user, the "
+    "question, or yourself, such as \"The user wants\", \"The user is asking\", "
+    "\"Let me\", \"I need to\", \"This doesn't require\", or \"No tools needed\". "
+    "Keep the reasoning steps that the answer genuinely needs (calculations, key "
+    "facts, code) and drop everything else. Emit each code block exactly once."
+)
+
+_lock = threading.Lock()
+_refresh_locks = {}
+_catalog = {}
+_dispatch_lock = threading.Lock()
+_dispatch_order = count()
+_last_used = {}
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_http = build_opener(_NoRedirect())
+
+
+class TraeAccount:
+    """open_chat 返回给网关的账号句柄，只要求 uid。"""
+
+    realm = ROUTE
+
+    def __init__(self, uid):
+        self.uid = uid
+
+
+class _QuotaError(HTTPError):
+    """上游额度/并发用尽：可以换下一个账号再试。"""
+
+
+# --------------------------------------------------------------------- 配置
+
+def configured(config):
+    return config.get("enabled") is True and bool(active_accounts(config))
+
+
+def active_accounts(config):
+    return [account for account in config.get("accounts", [])
+            if account.get("enabled") is not False]
+
+
+def public_accounts(config):
+    rows = []
+    for account in config.get("accounts", []):
+        rows.append({
+            "uid": account["uid"],
+            "name": account.get("name") or account["uid"],
+            "enabled": account.get("enabled") is not False,
+            "edition": account.get("edition") or DEFAULT_EDITION,
+            "expires_at": account.get("expires_at") or None,
+            "jwt_set": bool(account.get("jwt")),
+            "refresh_set": bool(account.get("refresh_token")),
+        })
+    return rows
+
+
+def public_config(config):
+    return {"enabled": config.get("enabled") is True,
+            "accounts": public_accounts(config)}
+
+
+# --------------------------------------------------------------------- JWT
+
+def _b64_json(segment):
+    padding = "=" * (-len(segment) % 4)
+    return json.loads(base64.urlsafe_b64decode(segment + padding))
+
+
+def jwt_claims(token):
+    parts = str(token or "").strip().split(".")
+    if len(parts) != 3 or not parts[1]:
+        return {}
+    try:
+        payload = _b64_json(parts[1])
+    except (binascii.Error, ValueError, TypeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def jwt_expiry(token):
+    value = jwt_claims(token).get("exp")
+    return float(value) if type(value) in (int, float) and value > 0 else None
+
+
+def jwt_identity(token):
+    payload = jwt_claims(token)
+    for container_name in ("data", "user", "account"):
+        container = payload.get(container_name)
+        if not isinstance(container, dict):
+            continue
+        for name in ("id", "user_id", "userId", "uid"):
+            value = container.get(name)
+            if isinstance(value, (str, int)) and not isinstance(value, bool) \
+                    and str(value).strip():
+                return str(value).strip()
+    for name in ("user_id", "userId", "sub", "uid"):
+        value = payload.get(name)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) \
+                and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+def _normalize_expire(value):
+    """把 ISO 时间 / 毫秒时间戳统一成秒级 epoch。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value) / 1000 if value > 10 ** 11 else float(value)
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text.isdigit():
+        number = float(text)
+        return number / 1000 if number > 10 ** 11 else number
+    try:
+        from datetime import datetime, timezone
+        cleaned = text.replace("Z", "+00:00")
+        moment = datetime.fromisoformat(cleaned)
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.timestamp()
+    except ValueError:
+        return None
+
+
+# --------------------------------------------------------------------- 错误
+
+def _error(url, status, message, *, retry_account=False):
+    import io
+    error = HTTPError(url, status, message, {},
+                      io.BytesIO(json.dumps(
+                          {"error": {"message": message}}).encode("utf-8")))
+    error.retry_account = retry_account
+    return error
+
+
+def _close_quietly(response):
+    if getattr(response, "fp", None) is not None:
+        try:
+            response.close()
+        except Exception:
+            pass
+
+
+# --------------------------------------------------------------------- 传输
+
+def _hosts(account, config):
+    edition = account.get("edition") if account.get("edition") in EDITIONS \
+        else config.get("edition") if config.get("edition") in EDITIONS \
+        else DEFAULT_EDITION
+    auth_host = str(account.get("host") or config.get("host")
+                    or AUTH_HOSTS[edition]).rstrip("/")
+    api_base = str(account.get("api_base") or config.get("api_base")
+                   or API_HOSTS[edition]).rstrip("/")
+    if not api_base.endswith("/api/remote/v1"):
+        api_base += REMOTE_PATH
+    return edition, auth_host, api_base
+
+
+def _web_headers(edition, token, *, stream):
+    origin = ORIGINS[edition]
+    return {
+        "Authorization": "Cloud-IDE-JWT " + token,
+        "Content-Type": "application/json",
+        "X-Trae-Client-Type": CLIENT_TYPE,
+        "X-Preferenced-Language": LANGUAGE[edition],
+        "x-user-region": REGION[edition],
+        "Origin": origin,
+        "Referer": origin + "/",
+        "User-Agent": USER_AGENT,
+        "Accept": "text/event-stream" if stream else "application/json",
+    }
+
+
+def _open(url, headers, payload=None, timeout=60):
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") \
+        if payload is not None else None
+    return _http.open(Request(url, data=data, headers=headers), timeout=timeout)
+
+
+def _read_json(response, url, limit=2 * 1024 * 1024):
+    body = response.read(limit + 1)
+    if len(body) > limit:
+        raise _error(url, 502, "Trae 上游响应过大")
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        raise _error(url, 502, "Trae 上游返回了无效响应") from None
+    if not isinstance(payload, dict):
+        raise _error(url, 502, "Trae 上游返回了无效响应")
+    return payload
+
+
+def _refresh_lock(uid):
+    with _lock:
+        gate = _refresh_locks.get(uid)
+        if gate is None:
+            gate = _refresh_locks[uid] = threading.Lock()
+        return gate
+
+
+def _refresh_token(account, config, accounts_dir=None):
+    """用 refresh token 换新的 Cloud-IDE-JWT，并尽量落盘。"""
+    refresh_token = str(account.get("refresh_token") or "")
+    if not refresh_token:
+        raise _error(API_HOSTS[DEFAULT_EDITION], 401,
+                     "Trae 凭证已过期，且没有 refresh token 可用")
+    edition, auth_host, _base = _hosts(account, config)
+    user_id = str(account.get("user_id") or "")
+    url = auth_host + "/cloudide/api/v3/trae/oauth/ExchangeToken"
+    body = {"ClientID": CLIENT_ID, "RefreshToken": refresh_token,
+            "ClientSecret": "-", "UserID": user_id}
+    try:
+        with _open(url, {"Content-Type": "application/json",
+                         "Accept": "application/json"}, body, timeout=30) as response:
+            payload = _read_json(response, url)
+    except HTTPError as exc:
+        _close_quietly(exc)
+        raise _error(url, 502, "Trae 凭证续期被上游拒绝", retry_account=True) from None
+    except (URLError, OSError):
+        raise _error(url, 502, "无法连接 Trae 凭证服务", retry_account=True) from None
+    result = payload.get("Result") or payload.get("result") or {}
+    token = result.get("Token") or result.get("token") or ""
+    if not token:
+        raise _error(url, 502, "Trae 凭证续期失败", retry_account=True)
+    new_refresh = result.get("RefreshToken") or result.get("refreshToken") or refresh_token
+    expires_at = jwt_expiry(token) or _normalize_expire(
+        result.get("TokenExpireAt") or result.get("tokenExpireAt"))
+    updates = {"jwt": token, "refresh_token": new_refresh,
+               "expires_at": int(expires_at) if expires_at else None}
+    account.update(updates)
+    if accounts_dir:
+        try:
+            wb_settings.update_trae_token(accounts_dir, account["uid"], **updates)
+        except Exception:
+            pass
+    return token
+
+
+def _token(account, config, accounts_dir=None, *, force=False):
+    """返回可用 JWT；临近过期时先续期（同账号串行，避免并发换 token）。"""
+    with _refresh_lock(account["uid"]):
+        token = str(account.get("jwt") or "")
+        expires_at = account.get("expires_at")
+        if token and not force:
+            if not expires_at:
+                expires_at = jwt_expiry(token)
+                account["expires_at"] = int(expires_at) if expires_at else None
+            if not expires_at or time.time() < expires_at - REFRESH_AHEAD:
+                return token
+        if not account.get("refresh_token"):
+            if token and (not expires_at or time.time() < expires_at - 60):
+                return token
+            raise _error(API_HOSTS[DEFAULT_EDITION], 401,
+                         "Trae 账号凭证已过期，请重新填写 Cloud-IDE-JWT")
+        try:
+            return _refresh_token(account, config, accounts_dir)
+        except HTTPError:
+            # 续期网络抖动而旧 JWT 还没过期时，先用旧凭证，不要整条链路陪葬。
+            if not force and token and (not expires_at or time.time() < expires_at - 60):
+                return token
+            raise
+
+
+def _with_token(account, config, accounts_dir, call):
+    """执行 call(token)；401 时强制续期重试一次。"""
+    token = _token(account, config, accounts_dir)
+    try:
+        return call(token)
+    except HTTPError as exc:
+        if exc.code not in (401, 403) or not account.get("refresh_token"):
+            raise
+        _close_quietly(exc)
+    token = _token(account, config, accounts_dir, force=True)
+    return call(token)
+
+
+# --------------------------------------------------------------------- 目录
+
+def _descriptor(raw, function):
+    cfg = dict(raw)
+    for field in ("features", "reasoning_effort_config", "display_config"):
+        value = cfg.get(field)
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                parsed = None
+            cfg[field] = parsed if isinstance(parsed, dict) else {}
+    name = str(cfg.get("name") or "").strip()
+    config_name = str(cfg.get("config_name") or cfg.get("configName") or name
+                      or cfg.get("model_name") or cfg.get("modelName") or "").strip()
+    cfg["config_name"] = config_name
+    cfg["model_name"] = cfg.get("model_name") or cfg.get("modelName") or config_name
+    cfg["config_source"] = cfg.get("config_source") or 1
+    cfg["provider"] = cfg.get("provider") or ""
+    cfg["_function"] = function
+    return cfg
+
+
+def _group_models(payload):
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    groups = data.get("list")
+    if not isinstance(groups, list):
+        return {}
+    models = {}
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        function = str(group.get("function") or group.get("agent_type") or "").strip().lower()
+        # Work 执行器要一整套桌面设备字段，网页协议下先不接；Agent 之外只保留
+        # 同一 Agent 目录里重复出现的模型。
+        if function and "agent" not in function:
+            continue
+        rows = group.get("models")
+        if not isinstance(rows, list):
+            continue
+        for raw in rows:
+            if not isinstance(raw, dict):
+                continue
+            descriptor = _descriptor(raw, function)
+            name = descriptor["config_name"]
+            if not name or not _MODEL_ID.fullmatch(name):
+                continue
+            models.setdefault(name, descriptor)
+    return models
+
+
+def _catalog_key(account, config):
+    edition, _auth_host, base = _hosts(account, config)
+    return edition, base, sha256(str(account.get("jwt") or "").encode()).hexdigest()
+
+
+def _fetch_catalogue(account, config, accounts_dir):
+    edition, _auth_host, base = _hosts(account, config)
+    url = (base + "/models?functions=" + MODEL_FUNCTIONS.replace(",", "%2C")
+           + "&show_custom_model=true")
+
+    def call(token):
+        # 目录在 /v1/models 热路径上读，超时保持短；拿不到就沿用上次快照。
+        response = _open(url, _web_headers(edition, token, stream=False), timeout=8)
+        try:
+            with response:
+                return _read_json(response, url)
+        except HTTPError:
+            raise
+
+    payload = _with_token(account, config, accounts_dir, call)
+    models = _group_models(payload)
+    if not models:
+        raise _error(url, 502, "Trae 未返回可用的模型目录")
+    return models
+
+
+def refresh_catalog(config, *, force=False, accounts_dir=None):
+    """按账号刷新目录缓存；读目录失败时保留上一份快照。"""
+    if not configured(config):
+        return
+    accounts = active_accounts(config)
+    live = {_catalog_key(account, config) for account in accounts}
+    with _lock:
+        for key in list(_catalog):
+            if key not in live:
+                _catalog.pop(key, None)
+    for account in accounts:
+        key = _catalog_key(account, config)
+        with _lock:
+            previous = _catalog.get(key)
+        if previous and not force:
+            ttl = CATALOG_RETRY if previous["failed"] else CATALOG_TTL
+            if time.monotonic() - previous["checked_at"] < ttl:
+                continue
+        try:
+            models = _fetch_catalogue(account, config, accounts_dir)
+            fetched_at, failed = time.time(), False
+        except (HTTPError, URLError, OSError, ValueError):
+            models = previous["models"] if previous else {}
+            fetched_at, failed = (previous["fetched_at"] if previous else None), True
+        # 取目录时可能刚轮换过 JWT（key 变了），落盘按最新凭证记账。
+        with _lock:
+            _catalog[_catalog_key(account, config)] = {
+                "models": models, "fetched_at": fetched_at,
+                "checked_at": time.monotonic(), "failed": failed}
+
+
+def _models_for(config):
+    """合并所有启用账号的目录（去重，先到先得）。"""
+    models = {}
+    for account in active_accounts(config):
+        with _lock:
+            snapshot = _catalog.get(_catalog_key(account, config))
+        if snapshot:
+            for name, descriptor in snapshot["models"].items():
+                models.setdefault(name, descriptor)
+    return models
+
+
+def _descriptor_int(descriptor, *names):
+    for name in names:
+        value = descriptor.get(name)
+        if isinstance(value, bool):
+            continue
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if number > 0:
+            return number
+    return None
+
+
+def _reasoning_levels(descriptor):
+    config = descriptor.get("reasoning_effort_config")
+    if not isinstance(config, dict):
+        return []
+    if config.get("support_thinking") is not True:
+        return []
+    options = config.get("options")
+    if isinstance(options, str):
+        try:
+            options = json.loads(options)
+        except ValueError:
+            options = []
+    levels = []
+    for item in options if isinstance(options, list) else []:
+        level = _EFFORT_ALIASES.get(str(item or "").strip().lower())
+        if level and level not in levels:
+            levels.append(level)
+    return [level for level in _LEVELS if level in levels]
+
+
+def _model_entry(name, descriptor):
+    limits = {"context_length": _descriptor_int(
+        descriptor, "context_window_tokens", "context_window_size"),
+        "context_window": _descriptor_int(
+            descriptor, "context_window_tokens", "context_window_size"),
+        "max_output_tokens": _descriptor_int(descriptor, "max_tokens", "max_output_tokens"),
+        "max_output": _descriptor_int(descriptor, "max_tokens", "max_output_tokens")}
+    multimodal = descriptor.get("multimodal")
+    if not isinstance(multimodal, bool):
+        features = descriptor.get("features")
+        nested = features.get("multimodal") if isinstance(features, dict) else None
+        multimodal = nested.get("enable") if isinstance(nested, dict) else nested
+    modality = ["text", "image"] if multimodal is True else ["text"]
+    levels = _reasoning_levels(descriptor)
+    entry = {"id": name, "object": "model", "owned_by": ROUTE,
+             "name": descriptor.get("display_name")
+                     or descriptor.get("display_model_name") or name,
+             "input_modalities": modality,
+             "supports_vision": multimodal is True,
+             "supports_tool_calls": True,
+             "supports_reasoning": bool(levels),
+             "reasoning_can_disable": True if levels else None,
+             "reasoning_efforts": [_PUBLIC_EFFORTS[level] for level in levels],
+             "reasoning_default_effort": "medium" if levels else None}
+    for key, value in limits.items():
+        if value:
+            entry[key] = value
+    return entry
+
+
+def model_entries(config):
+    models = _models_for(config)
+    if not models:
+        refresh_catalog(config)
+        models = _models_for(config)
+    return [_model_entry(name, descriptor) for name, descriptor in models.items()]
+
+
+def catalog_meta(config):
+    snapshots = []
+    for account in active_accounts(config):
+        with _lock:
+            snapshot = _catalog.get(_catalog_key(account, config))
+        if snapshot:
+            snapshots.append(snapshot)
+    return {"source": ROUTE,
+            "docs_url": DOCS_URL,
+            "fetched_at": max((row["fetched_at"] for row in snapshots
+                               if row.get("fetched_at")), default=None),
+            "stale": any(row.get("failed") for row in snapshots),
+            "official_models": list(_models_for(config))}
+
+
+def _match_model(models, wanted):
+    descriptor = models.get(wanted)
+    if descriptor is not None:
+        return descriptor
+    lowered = wanted.casefold()
+    for name, candidate in models.items():
+        values = (name, candidate.get("model_name"), candidate.get("display_name"),
+                  candidate.get("display_model_name"))
+        if any(str(value or "").strip().casefold() == lowered for value in values):
+            return candidate
+    return None
+
+
+def _resolve_model(config, account, model, accounts_dir):
+    wanted = str(model or "").strip()
+    models = _models_for(config)
+    if not models:
+        refresh_catalog(config, accounts_dir=accounts_dir)
+        models = _models_for(config)
+    descriptor = _match_model(models, wanted)
+    if descriptor is None and not models:
+        # 目录还没拿到（首次启动 / 刚加账号）时才强制再拉一次；目录里就是
+        # 没有这个模型时直接 400，别让每个错误请求都付一次上游超时。
+        refresh_catalog(config, force=True, accounts_dir=accounts_dir)
+        descriptor = _match_model(_models_for(config), wanted)
+    if descriptor is None:
+        raise _error(API_HOSTS[DEFAULT_EDITION], 400,
+                     "Trae 账号下没有该模型：" + wanted)
+    return descriptor
+
+
+# --------------------------------------------------------------------- 请求体
+
+def _text_of(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        parts = []
+        for part in value:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict):
+                if str(part.get("type") or "").lower() in ("reasoning", "thinking",
+                                                           "reasoning_text"):
+                    continue
+                text = part.get("text")
+                if not isinstance(text, str):
+                    text = part.get("content")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    return ""
+
+
+def _serialize_tool_calls(calls):
+    rows = []
+    for call in calls if isinstance(calls, list) else []:
+        if not isinstance(call, dict):
+            continue
+        function = call.get("function") if isinstance(call.get("function"), dict) else {}
+        arguments = function.get("arguments")
+        try:
+            arguments = json.loads(arguments) if isinstance(arguments, str) else arguments
+        except ValueError:
+            pass
+        rows.append({"id": call.get("id") or "",
+                     "name": function.get("name") or call.get("name") or "",
+                     "input": arguments if isinstance(arguments, (dict, list)) else {}})
+    if not rows:
+        return ""
+    return ("Client tool history (already handled; do not repeat):\n"
+            + json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+
+
+def _flatten_messages(messages):
+    parts = []
+    for message in messages if isinstance(messages, list) else []:
+        if not isinstance(message, dict):
+            continue
+        role = str(message.get("role") or "user").lower()
+        content = _text_of(message.get("content"))
+        if role == "system":
+            parts.append("[System]\n" + content)
+        elif role == "assistant":
+            segments = [content] if content else []
+            history = _serialize_tool_calls(message.get("tool_calls"))
+            if history:
+                segments.append(history)
+            if segments:
+                parts.append("[Assistant]\n" + "\n\n".join(segments))
+        elif role == "tool":
+            status = "failed" if message.get("is_error") else "succeeded"
+            parts.append("[Client Tool Result: %s %s status=%s]\n%s" % (
+                message.get("tool_call_id") or "unknown",
+                message.get("name") or "tool", status, content))
+        else:
+            parts.append(content)
+    text = "\n\n".join(part for part in parts if part)
+    return text
+
+
+_TOOL_SCHEMA_BUDGET = 48_000
+
+
+def _compact_signatures(definitions):
+    """超大工具集只保留名字与顶层参数类型/必填项，避免把工具说明挤没。"""
+    signatures = []
+    for definition in definitions:
+        parameters = definition.get("parameters")
+        properties = parameters.get("properties") if isinstance(parameters, dict) else {}
+        signature = {"name": definition["name"]}
+        fields = {}
+        if isinstance(properties, dict):
+            for name, spec in properties.items():
+                kind = spec.get("type") if isinstance(spec, dict) else None
+                fields[str(name)] = str(kind or "any")
+        if fields:
+            signature["fields"] = fields
+        required = parameters.get("required") if isinstance(parameters, dict) else None
+        if isinstance(required, list) and required:
+            signature["required"] = [str(item) for item in required]
+        signatures.append(signature)
+    return {"available_tools": [item["name"] for item in definitions],
+            "signatures": signatures,
+            "note": "Full schemas exceeded the prompt budget; use these field "
+                    "signatures and ask the user when an argument is unclear."}
+
+
+def _tool_payload(definitions):
+    full = json.dumps(definitions, ensure_ascii=False, separators=(",", ":"),
+                      sort_keys=True)
+    if len(full) <= _TOOL_SCHEMA_BUDGET:
+        return full
+    return json.dumps(_compact_signatures(definitions), ensure_ascii=False,
+                      separators=(",", ":"), sort_keys=True)
+
+
+def _tool_prompt(tools, tool_choice, parallel_tool_calls):
+    definitions = []
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        function = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+        name = function.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        definitions.append({"name": name,
+                            "description": function.get("description") or "",
+                            "parameters": function.get("parameters") or {}})
+    lines = [
+        "You are Trae connected to the user's local application.",
+        "The caller client owns tools that run on the user's machine.",
+        "Client tools are NOT native/server functions: never invoke them through "
+        "function calling or any built-in tool, and never fall back to server "
+        "tools to reach the caller's files. The only way to call a client tool "
+        "is the text block below.",
+        "To use tools, emit only one or more JSON blocks and include no prose or "
+        "final answer in that turn:",
+        '<opencode_tool_call>{"name":"tool_name","input":{}}</opencode_tool_call>',
+        "Do not invent an id field; the client assigns call ids. Keep file paths "
+        "exactly as the user or the tool result gave them.",
+        "A tool request, plan, or assistant narration is not execution proof. If "
+        "the matching client result reports failure, state the failure or request "
+        "a corrective client tool; never report the operation as completed.",
+        "Available client tool definitions and input schemas (JSON):",
+        _tool_payload(definitions),
+    ]
+    if tool_choice == "none":
+        lines.append("Tool choice is none: do not request a tool.")
+    elif tool_choice == "required":
+        lines.append("Tool choice is required: request an available client tool "
+                     "before answering.")
+    elif isinstance(tool_choice, dict):
+        selected = tool_choice.get("function", tool_choice)
+        name = selected.get("name") if isinstance(selected, dict) else None
+        if name:
+            lines.append("Tool choice requires the client tool named %s." % name)
+    if parallel_tool_calls is False:
+        lines.append("Request at most one tool per turn.")
+    lines.append(_STYLE_PROMPT)
+    return "\n".join(lines)
+
+
+def _requested_level(payload):
+    """把客户端的思考强度映射到 Trae 的 light/high/extra_high。"""
+    thinking = payload.get("thinking")
+    if isinstance(thinking, dict) and thinking.get("type") == "disabled":
+        return ""
+    candidates = [payload.get("reasoning_effort"), payload.get("reasoningEffort")]
+    reasoning = payload.get("reasoning")
+    if isinstance(reasoning, dict):
+        candidates.append(reasoning.get("effort"))
+    if isinstance(thinking, dict):
+        candidates.append(thinking.get("effort") or thinking.get("level"))
+    for value in candidates:
+        level = _EFFORT_ALIASES.get(str(value or "").strip().lower().replace(" ", "_"))
+        if level:
+            return level
+    return ""
+
+
+def _apply_effort(descriptor, payload):
+    levels = _reasoning_levels(descriptor)
+    requested = _requested_level(payload)
+    updated = dict(descriptor)
+    if not requested or not levels:
+        updated.pop("reasoning_effort", None)
+        updated.pop("reasoning_effort_level", None)
+        return updated, ""
+    level = requested if requested in levels else levels[0]
+    if "reasoning_effort_level" in updated:
+        updated["reasoning_effort_level"] = level
+        updated.pop("reasoning_effort", None)
+    else:
+        updated["reasoning_effort"] = level
+        updated.pop("reasoning_effort_level", None)
+    return updated, level
+
+
+def _session_id(account, descriptor):
+    material = "\x1f".join((str(account["uid"]),
+                            str(descriptor.get("config_name") or ""), "trae-remote-v1"))
+    digest = sha256(material.encode("utf-8")).hexdigest()
+    return str(uuid.UUID(digest[:32]))
+
+
+def _common_params(account, edition, session_id):
+    intl = edition == "sg"
+    return json.dumps({
+        "language": "en-us" if intl else "zh-cn",
+        "app_language": LANGUAGE[edition],
+        "quality": "stable",
+        "app_version": APP_VERSION,
+        "web_id": "",
+        "user_identity": "Free",
+        "is_freshman": "0",
+        "biz_user_id": str(account.get("user_id") or ""),
+        "user_unique_id": "",
+        "scope": "marscode-us" if intl else "marscode-cn",
+        "tenant": "marscode",
+        "region": "US-East" if intl else "cn",
+        "aiRegion": "US-East" if intl else "cn",
+        "is_privacy_mode": 0,
+        "privacy_mode": "off",
+        "solo_chat_mode": "code",
+        "biz_session_id": session_id,
+    }, ensure_ascii=False)
+
+
+def _build_body(payload, account, descriptor, edition):
+    messages = payload.get("messages") if isinstance(payload.get("messages"), list) else []
+    tools = payload.get("tools") if isinstance(payload.get("tools"), list) else []
+    history = _flatten_messages(messages)
+    if tools:
+        prompt = _tool_prompt(tools, payload.get("tool_choice"),
+                              payload.get("parallel_tool_calls"))
+    else:
+        prompt = _STYLE_PROMPT
+    # 超长历史从**头部**截断：系统提示与工具协议在最前面，绝不能先被砍掉。
+    budget = max(4000, MAX_QUERY_CHARS - len(prompt))
+    if len(history) > budget:
+        history = history[-budget:]
+    query_text = "[System]\n" + prompt + ("\n\n" + history if history else "")
+    query = json.dumps([{"type": "text", "data": {"content": query_text}}],
+                       ensure_ascii=False)
+    custom_model, _level = _apply_effort(descriptor, payload)
+    session_id = _session_id(account, descriptor)
+    initial = {
+        "chat_session_id": "",
+        "content": [],
+        "query": query,
+        "model_name": custom_model.get("config_name") or descriptor["config_name"],
+        "agent_type": "solo_agent_remote",
+        "agent_id": "solo_agent_remote",
+        "model_selection_strategy": "manual",
+        "model_config_source": int(custom_model.get("config_source") or 1),
+        "model_is_preset": bool(custom_model.get("is_preset", True)),
+        "model_provider": str(custom_model.get("provider") or ""),
+        "custom_model": custom_model,
+        "common_params": _common_params(account, edition, session_id),
+    }
+    return {"mode": "code", "environment_id": "default",
+            "initial_message": initial, "env": "remote",
+            "auto_create_project": False, "origin": "web"}
+
+
+def _create_session(base, edition, token, body, timeout=60):
+    url = base + "/chat_sessions"
+    try:
+        response = _open(url, _web_headers(edition, token, stream=False),
+                         body, timeout=timeout)
+    except HTTPError as exc:
+        status = exc.code
+        _close_quietly(exc)
+        if status in (401, 403):
+            raise _error(url, 401, "Trae 拒绝了当前凭证", retry_account=False) from None
+        if status == 429:
+            raise _error(url, 429, "Trae 账号并发或额度已满", retry_account=True) from None
+        if status == 400:
+            raise _error(url, 400, "Trae 拒绝了模型或请求参数") from None
+        raise _error(url, 502, "Trae 会话创建失败", retry_account=True) from None
+    except (URLError, OSError):
+        raise _error(url, 502, "无法连接 Trae 上游", retry_account=True) from None
+    with response:
+        payload = _read_json(response, url)
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    session_id = str(data.get("chat_session_id") or "")
+    message_id = str(data.get("message_id") or "")
+    if not session_id or not message_id:
+        code = payload.get("code")
+        message = payload.get("message") or payload.get("msg") or ""
+        text = "Trae 会话创建失败"
+        if code not in (None, 0, "0") or message:
+            text += "：%s %s" % (code if code is not None else "", message)
+        raise _error(url, 502, text.strip())
+    return session_id, message_id
+
+
+# --------------------------------------------------------------------- 事件流
+
+def _event_name(value):
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"(?<!^)([A-Z])", r"_\1", text).lower()
+    aliases = {"responsedone": "done", "streamdone": "done",
+               "tokenusage": "token_usage", "modelconfig": "model_config",
+               "planitem": "plan_item", "chatdone": "done"}
+    return aliases.get(text.replace("_", ""), text)
+
+
+def _iter_events(response):
+    """逐行解析上游 SSE，产出 (事件名, JSON 载荷)。"""
+    event = ""
+    for raw in response:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n") \
+            if isinstance(raw, bytes) else str(raw).rstrip("\r\n")
+        if not line or line.startswith(":"):
+            if not line:
+                event = ""
+            continue
+        if line.startswith("event:"):
+            event = line[6:].strip()
+            continue
+        if not line.startswith("data:"):
+            continue
+        text = line[5:].strip()
+        if text == "[DONE]":
+            yield "done", {}
+            return
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            data = {"value": data}
+        yield _event_name(event or data.get("event") or "message"), data
+
+
+def _visible_text(raw):
+    """去掉已完成的工具块，并把未完成的块尾巴藏起来。"""
+    if not raw:
+        return ""
+    lowered = raw.lower()
+    cut = len(lowered)
+    cursor = 0
+    while True:
+        start = lowered.find(_TOOL_TAG, cursor)
+        if start < 0:
+            break
+        end = lowered.find(_TOOL_CLOSE, start + len(_TOOL_TAG))
+        if end < 0:
+            cut = min(cut, start)
+            break
+        cursor = end + len(_TOOL_CLOSE)
+    text = raw[:cut]
+    lowered = text.lower()
+    cursor = 0
+    while True:
+        start = lowered.find(_TOOL_TAG, cursor)
+        if start < 0:
+            break
+        end = lowered.find(_TOOL_CLOSE, start + len(_TOOL_TAG))
+        if end < 0:
+            break
+        text = text[:start] + text[end + len(_TOOL_CLOSE):]
+        lowered = text.lower()
+        cursor = start
+    tail = text.rfind("<")
+    if tail >= 0 and _TOOL_TAG.startswith(text[tail:].lower()):
+        text = text[:tail]
+    return text
+
+
+def _extract_tool_calls(raw):
+    calls = []
+    for match in _TOOL_BLOCK.finditer(raw or ""):
+        try:
+            payload = json.loads(match.group(1))
+        except ValueError:
+            continue
+        if not isinstance(payload, dict):
+            continue
+        name = payload.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        arguments = payload.get("input")
+        if not isinstance(arguments, (dict, list)):
+            arguments = payload.get("arguments") if isinstance(
+                payload.get("arguments"), (dict, list)) else {}
+        calls.append({"name": name, "arguments": arguments,
+                      "key": json.dumps([name, arguments], sort_keys=True,
+                                        ensure_ascii=False)})
+    return calls
+
+
+def _reasoning_of(data):
+    for key in ("reasoning_content", "reasoningContent", "thought", "thinking"):
+        value = data.get(key)
+        if isinstance(value, dict):
+            value = value.get("content") or value.get("text") or value.get("summary")
+        if isinstance(value, str) and value.strip():
+            return value
+    return ""
+
+
+def _message_text(data):
+    for key in ("message", "agent_message", "assistant_message"):
+        nested = data.get(key)
+        if isinstance(nested, dict):
+            text = _text_of(nested.get("content"))
+            if not text:
+                for name in ("text", "response", "answer", "output"):
+                    value = nested.get(name)
+                    if isinstance(value, str) and value:
+                        text = value
+                        break
+            if text:
+                return text
+    text = _text_of(data.get("content"))
+    if text:
+        return text
+    for name in ("text", "response", "answer", "output"):
+        value = data.get(name)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def _tool_call_events(data):
+    info = data.get("tool_call_info") or data.get("toolCallInfo")
+    if not isinstance(info, dict):
+        return []
+    name = (info.get("toolCallName") or info.get("tool_call_name")
+            or info.get("name") or "")
+    if not isinstance(name, str) or not name:
+        return []
+    call_id = (info.get("tool_call_id") or info.get("toolCallId")
+               or info.get("id") or "")
+    arguments = info.get("params")
+    if not isinstance(arguments, (dict, list)):
+        arguments = {}
+    if name == "finish":
+        summary = arguments.get("summary") if isinstance(arguments, dict) else ""
+        return [{"name": "", "arguments": {}, "summary": summary}] if summary else []
+    return [{"name": name, "arguments": arguments, "id": str(call_id or ""),
+             "key": json.dumps([str(call_id or ""), name, arguments],
+                               sort_keys=True, ensure_ascii=False)}]
+
+
+_USAGE_KEYS = {
+    "prompt_tokens": ("prompt_tokens", "input_tokens", "inputTokens", "inputToken"),
+    "completion_tokens": ("completion_tokens", "output_tokens", "outputTokens",
+                          "outputToken"),
+    "total_tokens": ("total_tokens", "totalTokens", "totalToken"),
+}
+_CACHED_TOKENS = ("cached_tokens", "cache_read_tokens", "cacheReadTokens",
+                  "cachedTokens")
+_REASONING_TOKENS = ("reasoning_tokens", "reasoningTokens")
+
+
+def _usage_has_tokens(source):
+    return any(name in source for names in _USAGE_KEYS.values() for name in names)
+
+
+def _map_usage(source):
+    # 上游把用量放在 usage / token_usage / metrics / data 下的一层或几层里。
+    depth = 0
+    while isinstance(source, dict) and depth < 4 and not _usage_has_tokens(source):
+        nested = None
+        for key in ("usage", "token_usage", "tokenUsage", "metrics", "data"):
+            if isinstance(source.get(key), dict):
+                nested = source[key]
+                break
+        if nested is None:
+            break
+        source = nested
+        depth += 1
+    if not isinstance(source, dict):
+        return None
+    result = {}
+    for target, names in _USAGE_KEYS.items():
+        for name in names:
+            value = source.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[target] = int(value)
+                break
+    if not result:
+        return None
+    if not result.get("total_tokens"):
+        result["total_tokens"] = (result.get("prompt_tokens") or 0) + \
+            (result.get("completion_tokens") or 0)
+    for name in _CACHED_TOKENS:
+        value = source.get(name)
+        if type(value) is int and value >= 0:
+            result["prompt_tokens_details"] = {"cached_tokens": value}
+            break
+    for name in _REASONING_TOKENS:
+        value = source.get(name)
+        if type(value) is int and value >= 0:
+            result["completion_tokens_details"] = {"reasoning_tokens": value}
+            break
+    return result
+
+
+class _Translator:
+    """Trae 事件 → OpenAI Chat Completions chunk。
+
+    Remote 上游发的是累积快照而不是增量，所以这里对每个快照做前缀 diff；
+    文本里的 `<opencode_tool_call>` 块在成为可见输出前就被摘出来变成
+    tool_calls，未闭合的尾巴先藏住。
+    """
+
+    def __init__(self, model):
+        self.model = model
+        self.chunk_id = "chatcmpl-trae-" + uuid.uuid4().hex[:20]
+        self.raw = ""
+        self.visible = ""
+        self.reasoning_sent = ""
+        self.started = False
+        self.tool_calls = []
+        self.tool_keys = set()
+        self.tool_signatures = set()
+        self.usage = None
+        self.finish_reason = ""
+        self.error = None
+        self.seen_model = ""
+
+    # -- chunk helpers
+    def _chunk(self, delta, finish=None, *, with_usage=False):
+        chunk = {"id": self.chunk_id, "object": "chat.completion.chunk",
+                 "created": int(time.time()), "model": self.model,
+                 "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+        if with_usage and self.usage:
+            chunk["usage"] = dict(self.usage)
+        return "data: " + json.dumps(chunk, ensure_ascii=False) + "\n\n"
+
+    def _start(self):
+        if self.started:
+            return ""
+        self.started = True
+        return self._chunk({"role": "assistant"})
+
+    def _new_call_id(self, call):
+        explicit = str(call.get("id") or "")
+        if explicit:
+            return explicit
+        base = "call_" + sha256(call["key"].encode("utf-8")).hexdigest()[:24]
+        used = {row["id"] for row in self.tool_calls}
+        if base in used:
+            index = 2
+            while "%s_%d" % (base, index) in used:
+                index += 1
+            base = "%s_%d" % (base, index)
+        return base
+
+    def _emit_calls(self, calls):
+        if not calls:
+            return []
+        frames = [self._start()]
+        for call in calls:
+            key = call.get("key") or json.dumps([call.get("name"), call.get("arguments")],
+                                                sort_keys=True, ensure_ascii=False)
+            # 同一个调用可能同时出现在文本块和 tool_call_info 里；按名字+参数
+            # 再去一次重，避免客户端收到两次同样的工具调用。
+            signature = json.dumps([call.get("name"), call.get("arguments")],
+                                   sort_keys=True, ensure_ascii=False)
+            if key in self.tool_keys or signature in self.tool_signatures:
+                continue
+            self.tool_keys.add(key)
+            self.tool_signatures.add(signature)
+            call_id = self._new_call_id(call)
+            row = {"id": call_id, "name": call["name"], "arguments": call["arguments"]}
+            self.tool_calls.append(row)
+            frames.append(self._chunk({"tool_calls": [{
+                "index": len(self.tool_calls) - 1, "id": call_id, "type": "function",
+                "function": {"name": call["name"],
+                             "arguments": json.dumps(call["arguments"], ensure_ascii=False)},
+            }]}))
+        return frames
+
+    def _snapshot(self, value):
+        """合并一次累积快照：前缀更长就替换，否则拼成新段落，避免丢字。"""
+        text = value if isinstance(value, str) else ""
+        if not text:
+            return
+        if not self.raw or text.startswith(self.raw):
+            self.raw = text
+            return
+        if self.raw.startswith(text) or text in self.raw:
+            return
+        self.raw = self.raw.rstrip() + "\n\n" + text.lstrip()
+
+    def _text_delta(self):
+        visible = _visible_text(self.raw)
+        if visible == self.visible:
+            return ""
+        if visible.startswith(self.visible):
+            delta = visible[len(self.visible):]
+        elif self.visible.startswith(visible):
+            delta = ""
+        else:
+            delta = visible
+        self.visible = visible
+        return delta
+
+    def feed(self, name, data):
+        frames = []
+        if name == "error":
+            nested = data.get("error") if isinstance(data.get("error"), dict) else {}
+            code = data.get("code") or data.get("error_code") or data.get("errorCode") \
+                or nested.get("code")
+            message = (data.get("message") or data.get("detail") or data.get("reason")
+                       or nested.get("message")
+                       or (data.get("error") if isinstance(data.get("error"), str) else "")
+                       or "Trae 上游返回错误")
+            self.error = {"message": "trae %s: %s" % (code if code else "", str(message).strip()),
+                          "type": "api_error"}
+            return frames
+        if name in ("heartbeat", "keepalive", "ping", "request_wait_in_queue"):
+            return frames
+        if name == "model_config":
+            nested = data.get("data") if isinstance(data.get("data"), dict) else data
+            provider_model = nested.get("model") or nested.get("model_name")
+            if isinstance(provider_model, str):
+                self.seen_model = provider_model
+            return frames
+        if name == "token_usage":
+            self.usage = _map_usage(data.get("usage") or data) or self.usage
+            return frames
+        if name == "done":
+            reason = data.get("finish_reason") or data.get("stop_reason") \
+                or data.get("finishReason") or data.get("stopReason") or ""
+            if isinstance(reason, str) and reason:
+                self.finish_reason = reason
+            usage = _map_usage(data.get("usage") or data)
+            if usage:
+                self.usage = usage
+            return frames
+
+        reasoning = _reasoning_of(data)
+        if name == "plan_item":
+            if "reasoning_content" in data or "reasoningContent" in data:
+                # 新版布局：content 是回复，thought 是正文快照，reasoning 才是思考。
+                self._snapshot(_message_text(data) or data.get("thought"))
+            elif "content" in data:
+                self._snapshot(_text_of(data.get("content")))
+            else:
+                # 旧版布局：只有 thought 时它是正文（同一条也当思考），别丢。
+                thought = data.get("thought")
+                if isinstance(thought, str) and thought:
+                    self._snapshot(thought)
+                reasoning = ""
+        elif name in ("message", "assistant_message", "response", "text", "output"):
+            text = _message_text(data)
+            if text:
+                self._snapshot(text)
+        if reasoning:
+            if reasoning.startswith(self.reasoning_sent):
+                delta = reasoning[len(self.reasoning_sent):]
+            elif self.reasoning_sent.startswith(reasoning):
+                delta = ""
+            else:
+                delta = reasoning
+            self.reasoning_sent = reasoning
+            if delta:
+                frames.append(self._start() + self._chunk({"reasoning_content": delta}))
+        for call in _tool_call_events(data):
+            if call.get("summary") and not call.get("name"):
+                self.raw = (self.raw + ("\n\n" if self.raw else "") + call["summary"])
+                continue
+            frames.extend(self._emit_calls([call]))
+        for call in _extract_tool_calls(self.raw):
+            frames.extend(self._emit_calls([call]))
+        delta = self._text_delta()
+        if delta.strip() or (delta and self.visible.strip()):
+            frames.append(self._start() + self._chunk({"content": delta}))
+        return frames
+
+    def finish(self):
+        frames = [self._start()]
+        if self.error:
+            frames.append("data: " + json.dumps(
+                {"error": self.error}, ensure_ascii=False) + "\n\n")
+            return frames
+        if not self.started:
+            frames.append("data: " + json.dumps({"error": {
+                "message": "Trae 上游没有返回内容", "type": "api_error"}},
+                ensure_ascii=False) + "\n\n")
+            return frames
+        reason = "tool_calls" if self.tool_calls else self.finish_reason or "stop"
+        frames.append(self._chunk({}, reason, with_usage=True))
+        return frames
+
+
+class _TraeChatStream:
+    """把 Trae 事件流包装成可被流式响应读取的文件对象。
+
+    `on_close` 是客户端提前断开时的兜底：上游是按回合计费的会话，不主动 stop
+    会继续生成。正常读到流尾（`done` 或 EOF）不再调用它。
+    """
+
+    def __init__(self, response, translator, on_close=None):
+        self._response = response
+        self._translator = translator
+        self._events = _iter_events(response)
+        self._pending = b""
+        self._closed = False
+        self._finished = False
+        self._on_close = on_close
+
+    def _drain(self):
+        self._pending += "".join(self._translator.finish()).encode("utf-8")
+        self._closed = True
+        self._finished = True
+        _close_quietly(self._response)
+
+    def read1(self, size=-1):
+        while not self._pending:
+            if self._closed:
+                return b""
+            try:
+                name, data = next(self._events)
+            except StopIteration:
+                self._drain()
+                if not self._pending:
+                    return b""
+                break
+            except (OSError, ValueError, HTTPException):
+                self._drain()
+                if not self._pending:
+                    return b""
+                break
+            frames = self._translator.feed(name, data)
+            if frames:
+                self._pending += "".join(frames).encode("utf-8")
+        if size is None or size <= 0:
+            data, self._pending = self._pending, b""
+            return data
+        data, self._pending = self._pending[:size], self._pending[size:]
+        return data
+
+    def read(self, size=-1):
+        return self.read1(size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        self.close()
+
+    def close(self):
+        self._closed = True
+        _close_quietly(self._response)
+        if self._finished or self._on_close is None:
+            return
+        # 只尝试一次：重复 close（with 退出 + 调用方再 close）不再发 stop。
+        callback, self._on_close = self._on_close, None
+        try:
+            callback()
+        except Exception:
+            pass
+
+
+def _open_events(base, edition, token, session_id, message_id):
+    url = "%s/chat_sessions/%s/events?reply_to_message_id=%s" % (
+        base, session_id, message_id)
+    try:
+        response = _open(url, _web_headers(edition, token, stream=True), timeout=300)
+    except HTTPError as exc:
+        status = exc.code
+        _close_quietly(exc)
+        if status == 429:
+            raise _error(url, 429, "Trae 账号并发或额度已满", retry_account=True) from None
+        raise _error(url, 502, "Trae 事件流打开失败", retry_account=True) from None
+    except (URLError, OSError):
+        raise _error(url, 502, "无法连接 Trae 上游", retry_account=True) from None
+    ctype = response.headers.get_content_type()
+    if ctype == "application/json":
+        # 上游用 JSON 回错误（额度、并发、风控）时不按事件流读，直接抛。
+        with response:
+            _read_json(response, url)
+        raise _error(url, 502, "Trae 未返回对话事件流")
+    return response
+
+
+def _stop_session(base, edition, token, session_id, message_id):
+    """客户端提前断开时通知上游停止本轮；best-effort，不抛错。"""
+    url = base + "/chat_sessions/%s/stop" % session_id
+    body = {"chat_session_id": session_id, "user_message_id": message_id}
+    try:
+        with _open(url, _web_headers(edition, token, stream=False), body,
+                   timeout=5) as response:
+            response.read(512)
+    except Exception:
+        pass
+
+
+def _open_chat_once(config, account, payload, accounts_dir):
+    edition, _auth_host, base = _hosts(account, config)
+    token = _token(account, config, accounts_dir)
+    try:
+        descriptor = _resolve_model(config, account, payload.get("model"), accounts_dir)
+    except HTTPError:
+        raise
+    body = _build_body(payload, account, descriptor, edition)
+    session_id = message_id = None
+    try:
+        session_id, message_id = _create_session(base, edition, token, body)
+    except HTTPError as exc:
+        if exc.code != 401 or not account.get("refresh_token"):
+            raise
+        _close_quietly(exc)
+        token = _token(account, config, accounts_dir, force=True)
+        session_id, message_id = _create_session(base, edition, token, body)
+    response = _open_events(base, edition, token, session_id, message_id)
+    _custom, level = _apply_effort(descriptor, payload)
+    stop = lambda: _stop_session(base, edition, token, session_id, message_id)
+    return _TraeChatStream(response, _Translator(
+        descriptor.get("config_name") or payload.get("model")),
+        on_close=stop), TraeAccount(account["uid"]), level
+
+
+def open_chat(config, payload, *, allowed_accounts=None, accounts_dir=None,
+              session_key=None):
+    accounts = [account for account in active_accounts(config)
+                if allowed_accounts is None or account["uid"] in allowed_accounts]
+    base = API_HOSTS[DEFAULT_EDITION] + REMOTE_PATH
+    if not config.get("enabled") or not accounts:
+        raise _error(base, 503, "Trae 渠道未启用或没有可用账号")
+    # 最少使用优先：多账号时轮流接单，避免总压在第一个账号上。
+    with _dispatch_lock:
+        accounts.sort(key=lambda account: _last_used.get(account["uid"], -1))
+        for account in accounts:
+            _last_used[account["uid"]] = next(_dispatch_order)
+    last = None
+    while accounts:
+        account = accounts.pop(0)
+        try:
+            return _open_chat_once(config, account, payload, accounts_dir)
+        except HTTPError as exc:
+            last = exc
+            if not accounts or not getattr(exc, "retry_account", False) \
+                    and exc.code not in (401, 403):
+                raise
+            _close_quietly(exc)
+        except (URLError, OSError):
+            last = _error(base, 502, "无法连接 Trae 上游", retry_account=True)
+            if not accounts:
+                raise last
+    raise last if last is not None else _error(base, 503, "Trae 渠道没有可用账号")

@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Trae CN 渠道**：新增 `wb_trae.py` 与 `trae/` 出口，作为与 WorkBuddy、CodeArts、MiniMax 对等的文本渠道。账号保存 Cloud-IDE-JWT 与 refresh token，JWT 临近过期时自动调用 `ExchangeToken` 续期并回写 `settings.json`；模型目录取自网页版 `GET /api/remote/v1/models`（5 分钟缓存，失败沿用上次结果）；对话走 remote 两步式会话（`chat_sessions` + `events`），把累积快照转成标准 Chat SSE、思考内容转 `reasoning_content`、`<opencode_tool_call>` 文本块转 `tool_calls`，并映射 `token_usage`。面板新增账号表单、有效期徽标、运行页渠道卡片与模型表「订阅积分」标签；额度按 `trae:unpriced` 记账。新增 `tests/_test_trae.py`（设置、目录、续期、SSE 转换与网关端到端）。
+
 ## v2.4.6
 
 - **请求列表快照分页**：运行详情翻页时新请求仍在写入日志，页边界会随之后移。recent 接口新增 `snapshot`：`latest` 先给当前日志前缀拍锚点（字节偏移 + 行数 + 尾部签名），后续翻页在同一前缀上取页，不再漏行或重复；日志轮转或索引变化返回 `history_reset`，面板退回最新并提示。翻页时暂停轮询、请求可中止（20 秒超时），新增「返回实时记录」。

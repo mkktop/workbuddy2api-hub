@@ -1,0 +1,463 @@
+"""Trae 渠道：账号存储、模型目录、remote 会话协议与 SSE 转换。
+
+本套件不访问真实上游：起一个本地 HTTP 替身模拟 `chat_sessions` / `events`
+/ `models` 与 `ExchangeToken`，覆盖三件容易坏掉的事：
+
+  * JWT 过期时用 refresh token 续期，并把新凭证写回 settings.json；
+  * remote 的累积快照要转成增量 content，不能把同一段话重复发出去；
+  * `<opencode_tool_call>` 文本块要变成 tool_calls，不能漏进可见正文。
+
+    python tests/_test_trae.py
+"""
+import base64
+import http.client
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from _isolated_dirs import isolated_data_dirs
+
+_TMP = isolated_data_dirs("wb-trae-gateway-")
+ACCOUNTS = os.environ["ACCOUNTS_DIR"]
+
+import wb_proxy as gateway
+import wb_settings as S
+import wb_trae as T
+
+KEY = "trae-channel-test-key"
+BOUND_KEY = "trae-bound-cn-key"
+
+
+def make_jwt(uid, expires_in=3600):
+    def part(value):
+        raw = json.dumps(value, separators=(",", ":")).encode("utf-8")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    payload = {"exp": int(time.time()) + expires_in, "data": {"id": uid}}
+    return part({"alg": "none"}) + "." + part(payload) + ".sig"
+
+
+class FakeTrae(object):
+    """本地 Trae 替身：记录请求，按测试设定回包。"""
+
+    def __init__(self):
+        self.requests = []
+        self.catalog = {"data": {"list": [{
+            "function": "solo_agent_remote",
+            "models": [{
+                "name": "Kimi-K3", "config_name": "Kimi-K3",
+                "display_name": "Kimi K3", "provider": "kimi",
+                "context_window_tokens": 262144, "max_tokens": 64000,
+                "multimodal": True,
+                "reasoning_effort_config": {"support_thinking": True,
+                                            "options": ["light", "high", "extra_high"]},
+            }],
+        }, {
+            "function": "solo_work_remote",
+            "models": [{"name": "Work-Only", "config_name": "Work-Only"}],
+        }]}}
+        self.events = [
+            ("plan_item", json.dumps({"content": "hel"})),
+            ("plan_item", json.dumps({"content": "hello"})),
+            ("plan_item", json.dumps({"reasoning_content": "think",
+                                      "thought": "hello"})),
+            ("token_usage", json.dumps({"usage": {"prompt_tokens": 3,
+                                                  "completion_tokens": 2}})),
+            ("done", json.dumps({"finish_reason": "stop"})),
+            ("[DONE]", ""),
+        ]
+        self.exchange_token = None
+        self.create_status = 200
+        self.handler = self._handler()
+
+    def _handler(self):
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def _body(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                return self.rfile.read(length) if length else b""
+
+            def _send(self, status, payload, content_type="application/json"):
+                body = payload if isinstance(payload, bytes) else json.dumps(
+                    payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self):
+                body = self._body()
+                outer.requests.append((self.command, self.path, dict(self.headers),
+                                       body))
+                if self.path.startswith("/cloudide/api/v3/trae/oauth/ExchangeToken"):
+                    return self._send(200, outer.exchange_token or {})
+                if self.path == "/api/remote/v1/chat_sessions":
+                    if outer.create_status != 200:
+                        return self._send(outer.create_status, {"error": "nope"})
+                    return self._send(200, {"code": 0, "data": {
+                        "chat_session_id": "s1", "message_id": "m1"}})
+                if self.path.endswith("/stop"):
+                    return self._send(200, {"code": 0})
+                return self._send(404, {"error": "not found"})
+
+            def do_GET(self):
+                outer.requests.append((self.command, self.path, dict(self.headers), b""))
+                if self.path.startswith("/api/remote/v1/models"):
+                    return self._send(200, outer.catalog)
+                if "/chat_sessions/" in self.path and self.path.endswith(
+                        self.path) and "/events" in self.path:
+                    lines = []
+                    for name, data in outer.events:
+                        if name == "[DONE]":
+                            lines.append("data: [DONE]\n\n")
+                            continue
+                        lines.append("event: %s\ndata: %s\n\n" % (name, data))
+                    return self._send(200, "".join(lines).encode("utf-8"),
+                                      "text/event-stream")
+                return self._send(404, {"error": "not found"})
+
+        return Handler
+
+    def start(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return "http://127.0.0.1:%d" % self.server.server_address[1]
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def body(self, path_part):
+        for method, path, headers, body in self.requests:
+            if path_part in path:
+                return json.loads(body.decode("utf-8")) if body else {}
+        return {}
+
+    def auth_headers(self, path_part):
+        for method, path, headers, body in self.requests:
+            if path_part in path:
+                return {str(key).lower(): value for key, value in headers.items()}
+        return {}
+
+
+class TraeSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="wb-trae-settings-")
+
+    def test_save_derives_identity_and_expiry(self):
+        jwt = make_jwt("user-1", 3600)
+        config = S.set_trae_account(self.dir, {
+            "name": "主号", "jwt": jwt, "refresh_token": "refresh-12345678"})
+        account = config["accounts"][0]
+        self.assertEqual(account["user_id"], "user-1")
+        self.assertGreater(account["expires_at"], time.time() + 3000)
+        self.assertEqual(config["edition"], "cn")
+        public = T.public_accounts(config)[0]
+        self.assertTrue(public["jwt_set"])
+        self.assertTrue(public["refresh_set"])
+        self.assertNotIn("jwt", public)
+
+    def test_edit_keeps_tokens_when_fields_are_blank(self):
+        jwt = make_jwt("user-1")
+        S.set_trae_account(self.dir, {"jwt": jwt, "refresh_token": "refresh-12345678"})
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        config = S.set_trae_account(self.dir, {"uid": uid, "name": "改名"})
+        account = config["accounts"][0]
+        self.assertEqual(account["name"], "改名")
+        self.assertEqual(account["jwt"], jwt)
+        self.assertEqual(account["refresh_token"], "refresh-12345678")
+
+    def test_duplicate_jwt_is_rejected(self):
+        jwt = make_jwt("user-1")
+        S.set_trae_account(self.dir, {"jwt": jwt})
+        with self.assertRaises(ValueError):
+            S.set_trae_account(self.dir, {"jwt": jwt})
+
+    def test_delete_and_token_update(self):
+        S.set_trae_account(self.dir, {"jwt": make_jwt("user-1")})
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        S.update_trae_token(self.dir, uid, jwt=make_jwt("user-1", 7200),
+                            refresh_token="refresh-updated", expires_at=123)
+        account = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(account["refresh_token"], "refresh-updated")
+        self.assertEqual(account["expires_at"], 123)
+        config = S.set_trae_account(self.dir, {"uid": uid, "action": "delete"})
+        self.assertEqual(config["accounts"], [])
+
+
+class TraeProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="wb-trae-protocol-")
+        self.fake = FakeTrae()
+        self.base = self.fake.start()
+        T._catalog.clear()
+        S.save(self.dir, {"trae": {"enabled": True,
+                                   "host": self.base,
+                                   "api_base": self.base + "/api/remote/v1"}})
+        self.jwt = make_jwt("user-1", 3600)
+        S.set_trae_account(self.dir, {"jwt": self.jwt,
+                                      "refresh_token": "refresh-12345678"})
+
+    def tearDown(self):
+        self.fake.stop()
+
+    def config(self):
+        return S.trae_config(self.dir)
+
+    def chat(self, payload):
+        stream, account, effort = T.open_chat(self.config(), payload,
+                                              accounts_dir=self.dir)
+        try:
+            data = b""
+            while True:
+                chunk = stream.read1(65536)
+                if not chunk:
+                    break
+                data += chunk
+        finally:
+            stream.close()
+        chunks = []
+        for line in data.decode("utf-8").splitlines():
+            if line.startswith("data: "):
+                chunks.append(json.loads(line[6:]))
+        return chunks, account, effort
+
+    def test_catalog_lists_agent_models_only(self):
+        entries = T.model_entries(self.config())
+        self.assertEqual([entry["id"] for entry in entries], ["Kimi-K3"])
+        entry = entries[0]
+        self.assertEqual(entry["context_length"], 262144)
+        self.assertEqual(entry["max_output_tokens"], 64000)
+        self.assertTrue(entry["supports_vision"])
+        self.assertEqual(entry["reasoning_efforts"], ["low", "medium", "xhigh"])
+        headers = self.fake.auth_headers("/api/remote/v1/models")
+        self.assertEqual(headers.get("authorization"), "Cloud-IDE-JWT " + self.jwt)
+        self.assertEqual(headers.get("x-user-region"), "CN")
+
+    def test_text_stream_is_deduplicated(self):
+        chunks, account, _effort = self.chat({
+            "model": "Kimi-K3", "stream": True,
+            "messages": [{"role": "user", "content": "hi"}]})
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        reasoning = "".join(chunk["choices"][0]["delta"].get("reasoning_content", "")
+                            for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "hello")
+        self.assertEqual(reasoning, "think")
+        finish = [chunk["choices"][0]["finish_reason"] for chunk in chunks
+                  if chunk.get("choices") and chunk["choices"][0]["finish_reason"]]
+        self.assertEqual(finish, ["stop"])
+        usage = [chunk.get("usage") for chunk in chunks if chunk.get("usage")]
+        self.assertEqual(usage[-1]["total_tokens"], 5)
+        self.assertEqual(account.uid, S.trae_config(self.dir)["accounts"][0]["uid"])
+        body = self.fake.body("/chat_sessions")
+        initial = body["initial_message"]
+        self.assertEqual(initial["model_name"], "Kimi-K3")
+        self.assertEqual(initial["agent_type"], "solo_agent_remote")
+        self.assertEqual(initial["custom_model"]["config_name"], "Kimi-K3")
+        self.assertIn("[System]", json.loads(initial["query"])[0]["data"]["content"])
+
+    def test_tool_call_block_becomes_tool_calls(self):
+        self.fake.events = [
+            ("plan_item", json.dumps({"content": ""})),
+            ("plan_item", json.dumps({
+                "content": '<opencode_tool_call>{"name":"read_file",'
+                           '"input":{"path":"a.txt"}}</opencode_tool_call>'})),
+            ("done", json.dumps({"finish_reason": "stop"})),
+            ("[DONE]", ""),
+        ]
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3",
+            "messages": [{"role": "user", "content": "read it"}],
+            "tools": [{"type": "function", "function": {
+                "name": "read_file", "description": "read",
+                "parameters": {"type": "object"}}}]})
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "")
+        calls = [call for chunk in chunks if chunk.get("choices")
+                 for call in chunk["choices"][0]["delta"].get("tool_calls") or []]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["function"]["name"], "read_file")
+        self.assertEqual(json.loads(calls[0]["function"]["arguments"]),
+                         {"path": "a.txt"})
+        finish = [chunk["choices"][0]["finish_reason"] for chunk in chunks
+                  if chunk.get("choices") and chunk["choices"][0]["finish_reason"]]
+        self.assertEqual(finish, ["tool_calls"])
+        body = self.fake.body("/chat_sessions")
+        query = json.loads(body["initial_message"]["query"])[0]["data"]["content"]
+        self.assertIn("<opencode_tool_call>", query)
+
+    def test_expired_jwt_refreshes_and_persists(self):
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        new_jwt = make_jwt("user-1", 7200)
+        self.fake.exchange_token = {"Result": {
+            "Token": new_jwt, "RefreshToken": "refresh-rotated",
+            "TokenExpireAt": int(time.time() * 1000) + 7200 * 1000}}
+        S.update_trae_token(self.dir, uid, jwt=make_jwt("user-1", -60),
+                            expires_at=int(time.time()) - 60)
+        T._catalog.clear()
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        exchange = self.fake.body("/ExchangeToken")
+        self.assertEqual(exchange["RefreshToken"], "refresh-12345678")
+        self.assertEqual(exchange["ClientID"], T.CLIENT_ID)
+        stored = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(stored["jwt"], new_jwt)
+        self.assertEqual(stored["refresh_token"], "refresh-rotated")
+        self.assertGreater(stored["expires_at"], time.time() + 3000)
+
+    def test_refresh_failure_keeps_a_still_valid_jwt(self):
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        # 距过期不足 30 分钟会触发续期；替身不回新 token，续期失败。
+        S.update_trae_token(self.dir, uid, expires_at=int(time.time()) + 600)
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        self.assertTrue([row for row in self.fake.requests
+                         if "/ExchangeToken" in row[1]])
+        stored = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(stored["refresh_token"], "refresh-12345678")
+
+    def test_client_disconnect_stops_upstream(self):
+        stream, _account, _effort = T.open_chat(
+            self.config(), {"model": "Kimi-K3",
+                            "messages": [{"role": "user", "content": "hi"}]},
+            accounts_dir=self.dir)
+        self.assertTrue(stream.read1(64))
+        stream.close()
+        body = self.fake.body("/stop")
+        self.assertEqual(body.get("chat_session_id"), "s1")
+        self.assertEqual(body.get("user_message_id"), "m1")
+
+    def test_missing_model_is_a_client_error(self):
+        from urllib.error import HTTPError
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "no-such-model",
+                       "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(caught.exception.code, 400)
+
+
+class TraePanelSettingsTests(unittest.TestCase):
+    """面板保存走的真实入口：/settings/save 的校验与回包键。"""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="wb-trae-panel-")
+
+    def apply(self, payload):
+        import wb_panel_settings
+        return wb_panel_settings.apply(
+            self.dir, payload, configured_keys=lambda: [],
+            realm_selectable=lambda realm: True)
+
+    def test_save_account_and_enable_channel(self):
+        reply, _effects = self.apply({"trae_account": {
+            "name": "主号", "edition": "cn", "jwt": make_jwt("user-1"),
+            "refresh_token": "refresh-12345678"}})
+        self.assertEqual(reply["trae_accounts"][0]["name"], "主号")
+        self.assertTrue(reply["trae_accounts"][0]["jwt_set"])
+        reply, _effects = self.apply({"channels": {"trae": True}})
+        self.assertTrue(S.channel_states(self.dir)["trae"])
+        config = S.trae_config(self.dir)
+        self.assertTrue(S.trae_configured(self.dir))
+        self.assertEqual(len(config["accounts"]), 1)
+
+    def test_rejects_bad_jwt(self):
+        import wb_panel_settings
+        with self.assertRaises(wb_panel_settings.Rejected):
+            self.apply({"trae_account": {"jwt": "not a jwt"}})
+
+
+class TraeGatewayTests(unittest.TestCase):
+    """从真实 HTTP 入口走一遍：Key → 路由 → open_chat → OpenAI SSE。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fake = FakeTrae()
+        cls.base = cls.fake.start()
+        S.set_api_keys(ACCOUNTS, [{"id": "trae-key", "key": KEY,
+                                   "models": ["trae/*"]},
+                                  {"id": "cn-key", "key": BOUND_KEY, "realm": "cn",
+                                   "models": ["*"]}])
+        S.save(ACCOUNTS, {"trae": {"enabled": True, "host": cls.base,
+                                   "api_base": cls.base + "/api/remote/v1"}})
+        S.set_trae_account(ACCOUNTS, {"jwt": make_jwt("user-1"),
+                                     "refresh_token": "refresh-12345678"})
+        T._catalog.clear()
+        cls.server = gateway.GatewayServer(("127.0.0.1", 0), gateway.Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+        cls.fake.stop()
+        S.save(ACCOUNTS, {})
+
+    def request(self, payload, key=KEY):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
+                                          timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/v1/chat/completions", json.dumps(payload),
+                     {"Content-Type": "application/json",
+                      "Authorization": "Bearer " + key})
+        response = conn.getresponse()
+        return response.status, response.read().decode("utf-8"), \
+            response.getheader("Content-Type") or ""
+
+    def test_stream_through_gateway(self):
+        status, body, content_type = self.request({
+            "model": "trae/Kimi-K3", "stream": True,
+            "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(status, 200)
+        self.assertIn("text/event-stream", content_type)
+        chunks = [json.loads(line[6:]) for line in body.splitlines()
+                  if line.startswith("data: {")]
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "hello")
+        models = {chunk.get("model") for chunk in chunks if chunk.get("model")}
+        self.assertEqual(models, {"trae/Kimi-K3"})
+        self.assertTrue(body.rstrip().endswith("data: [DONE]"))
+
+    def test_non_stream_aggregates(self):
+        status, body, _content_type = self.request({
+            "model": "trae/Kimi-K3", "stream": False,
+            "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["choices"][0]["message"]["content"], "hello")
+        self.assertEqual(payload["usage"]["total_tokens"], 5)
+
+    def test_models_listing_uses_trae_route(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
+                                          timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/v1/models?realm=trae",
+                     headers={"Authorization": "Bearer " + KEY})
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        payload = json.loads(response.read().decode("utf-8"))
+        ids = [entry["id"] for entry in payload["data"]]
+        self.assertIn("trae/Kimi-K3", ids)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

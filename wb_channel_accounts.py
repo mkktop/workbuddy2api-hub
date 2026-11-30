@@ -4,6 +4,7 @@ import wb_api_channels
 import wb_channels
 import wb_minimax
 import wb_settings
+import wb_trae
 
 
 def public_accounts(accounts_dir):
@@ -12,6 +13,9 @@ def public_accounts(accounts_dir):
         if channel.adapter == "minimax":
             config = wb_settings.minimax_config(accounts_dir)
             accounts[channel.realm] = wb_minimax.public_accounts(config)
+        elif channel.adapter == "trae":
+            config = wb_settings.trae_config(accounts_dir)
+            accounts[channel.realm] = wb_trae.public_accounts(config)
         elif channel.adapter == "api_key":
             config = wb_settings.api_text_config(accounts_dir, channel.realm)
             accounts[channel.realm] = wb_api_channels.public_accounts(config)

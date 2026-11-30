@@ -91,6 +91,7 @@ import wb_pool_media
 import wb_pool_scope
 import wb_pool_text
 import wb_pricing
+import wb_trae
 import wb_usage_io
 from wb_usage_board import UsageBoard
 import wb_settings
@@ -7614,6 +7615,8 @@ def _realm_selectable(realm):
             return wb_minimax.configured(wb_settings.minimax_config(ACCOUNTS_DIR))
         if channel.adapter == "codearts":
             return wb_settings.codearts_configured(ACCOUNTS_DIR)
+        if channel.adapter == "trae":
+            return wb_settings.trae_configured(ACCOUNTS_DIR)
         if channel.adapter == "api_key":
             return wb_api_channels.configured(wb_settings.api_text_config(ACCOUNTS_DIR, realm))
     except Exception:
@@ -12978,6 +12981,8 @@ def runtime_settings_view():
         "codearts": wb_codearts.masked_config(ACCOUNTS_DIR),
         "minimax": wb_minimax.public_config(wb_settings.minimax_config(ACCOUNTS_DIR)),
         "minimax_accounts": channel_accounts[wb_minimax.ROUTE],
+        "trae": wb_trae.public_config(wb_settings.trae_config(ACCOUNTS_DIR)),
+        "trae_accounts": channel_accounts.get(wb_trae.ROUTE, []),
         "api_channel_accounts": {realm: channel_accounts[realm] for realm in wb_channels.API_KEY_REALMS},
         "channels": wb_settings.channel_states(ACCOUNTS_DIR),
         "channel_catalog": wb_channels.panel_catalog(),
@@ -23086,6 +23091,19 @@ def _text_channel_provider(channel):
 
         def open_chat(payload, *, session_key=None, allowed_accounts=None):
             return wb_minimax.open_chat(config(), payload, allowed_accounts=allowed_accounts)
+    elif channel.adapter == "trae":
+        def config():
+            return wb_settings.trae_config(ACCOUNTS_DIR)
+
+        def catalog():
+            wb_trae.refresh_catalog(config(), accounts_dir=ACCOUNTS_DIR)
+            return wb_trae.model_entries(config())
+
+        account_ids = lambda: (a["uid"] for a in wb_trae.active_accounts(config()))
+
+        def open_chat(payload, *, session_key=None, allowed_accounts=None):
+            return wb_trae.open_chat(config(), payload, allowed_accounts=allowed_accounts,
+                                     accounts_dir=ACCOUNTS_DIR, session_key=session_key)
     elif channel.adapter == "api_key":
         def config():
             return wb_settings.api_text_config(ACCOUNTS_DIR, realm)
@@ -24792,6 +24810,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"object": "list", "data": [], "realm": req_realm})
         if req_realm == "codearts":
             return self._get_codearts_models()
+        if req_realm == wb_trae.ROUTE:
+            config = wb_settings.trae_config(ACCOUNTS_DIR)
+            wb_trae.refresh_catalog(config, force=force_refresh, accounts_dir=ACCOUNTS_DIR)
+            account = pinned_account()
+            data, _ = MODEL_GATEWAY.catalog(
+                self.key_entry, account.realm if account else None, route_id=wb_trae.ROUTE)
+            for entry in data:
+                entry["client_model_id"] = entry["id"]
+            return self._json(200, {"object": "list", "data": data,
+                                    "realm": req_realm,
+                                    "catalog": wb_trae.catalog_meta(config)})
         if req_realm in wb_channels.API_KEY_REALMS:
             config = wb_settings.api_text_config(ACCOUNTS_DIR, req_realm)
             _, meta = wb_api_channels.model_catalog(req_realm, config, force=force_refresh)
@@ -30730,6 +30759,9 @@ def _log_startup_summary(args, api_key_generated):
     if CURRENT_REALM == wb_minimax.ROUTE:
         config = wb_settings.minimax_config(ACCOUNTS_DIR)
         realm_host[CURRENT_REALM] = urllib.parse.urlsplit(wb_minimax.CHAT_HOSTS[config["region"]]).netloc
+    if CURRENT_REALM == wb_trae.ROUTE:
+        config = wb_settings.trae_config(ACCOUNTS_DIR)
+        realm_host[CURRENT_REALM] = urllib.parse.urlsplit(wb_trae.API_HOSTS[config["edition"]]).netloc
     log("realm      : %s" % (("%s (%s)" % (CURRENT_REALM, realm_host[CURRENT_REALM]))
                             if CURRENT_REALM in realm_host else CURRENT_REALM))
     if wb_identity.CN_CHAT_BASE != wb_identity.CN_CHAT_BASE_DEFAULT:

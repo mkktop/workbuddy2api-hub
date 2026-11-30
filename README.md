@@ -1,6 +1,6 @@
 # WorkBuddy2API-Hub — 国际版 / 国内版多账号网关
 
-> 面向多上游平台的本地模型网关，提供 OpenAI 兼容 API、多账号池、独立出口、自动故障转移和可视化看板。目前支持 WorkBuddy（国际版 / 国内版）、华为云 CodeArts 和 MiniMax 官方订阅。
+> 面向多上游平台的本地模型网关，提供 OpenAI 兼容 API、多账号池、独立出口、自动故障转移和可视化看板。目前支持 WorkBuddy（国际版 / 国内版）、华为云 CodeArts、MiniMax 官方订阅、智谱编程套餐、DeepSeek API 与 Trae CN。
 
 <p align="center">
   <a href="https://github.com/mkktop/workbuddy2api-hub/releases"><img src="https://img.shields.io/github/v/release/mkktop/workbuddy2api-hub?style=flat-square&label=release" alt="Release"></a>
@@ -164,13 +164,21 @@ CodeArts 的模型 ID 按上游目录**精确匹配**：`deepseek-v4.1-flash` �
 
 ### 文本渠道与账号
 
-在「设置 → API 与出口 → 文本渠道」勾选开放的渠道，再到「账号」选择对应渠道添加凭证。WorkBuddy 国际版、WorkBuddy 国内版、MiniMax 和 CodeArts 可以独立启停。停用渠道会保留已有账号和账号设置。
+在「设置 → API 与出口 → 文本渠道」勾选开放的渠道，再到「账号」选择对应渠道添加凭证。WorkBuddy 国际版、WorkBuddy 国内版、MiniMax、CodeArts、智谱、DeepSeek 和 Trae CN 可以独立启停。停用渠道会保留已有账号和账号设置。
 
 ### MiniMax 官方套餐
 
 在「账号 → MiniMax」添加套餐账号。每个账号选择中国站或国际站，使用 MiniMax 开放平台发放的订阅 Key（`sk-cp-` 开头）。多个已启用的账号轮流接收请求，各自可查询官方剩余额度，在圣轮中也有独立节点。
 
 启用后，MiniMax 与 WorkBuddy 国际版、国内版并列显示在网关、运行详情、账号和智能体页面。网关使用套餐 Key 从 MiniMax 对应站点的 `GET /v1/models` 刷新目录，并补充[官方模型规格](https://platform.minimax.cn/docs/api-reference/text-openai-api)。可在模型表的「网关状态」启用或停用模型，左侧复选框用于一键配置。目录暂时不可用时沿用上次同步结果和本地配置。
+
+### Trae CN
+
+在「账号 → Trae」添加账号，填写网页版 Trae CN 登录态里的 **Cloud-IDE-JWT**；如果同时填写 **Refresh Token**，网关会在 JWT 到期前 30 分钟自动调用 `ExchangeToken` 续期并把新凭证写回 `accounts/settings.json`，不需要手工重填。站点可选中国站或国际站。User ID 留空时从 JWT 的 `data.id` 读取。
+
+- 网关使用网页版 remote 协议（`POST /api/remote/v1/chat_sessions` + `GET .../events`），把累积快照转换成标准 Chat SSE；`<opencode_tool_call>` 文本块会转成 `tool_calls`，不会漏进正文。
+- 模型目录来自账号的 `GET /api/remote/v1/models`，模型 ID 形如 `trae/Kimi-K3`；目录含账号可见的上下文与输出上限、图片与思考档位能力，按 5 分钟缓存，刷新失败时沿用上次结果。
+- 额度按 Trae 账号结算，网关侧标记 `trae:unpriced`，只统计请求与 Token，不套用 WorkBuddy 积分单价。
 
 客户端统一使用网关的 Base URL `http://127.0.0.1:8788/v1` 和模型调用 API Key。将 Key 的出口绑定设为 MiniMax 可限制它只访问该出口，留空则可用模型 ID 前缀选择已授权的出口。通过 `GET /v1/models` 获取完整模型 ID，例如 `minimax/MiniMax-M3.1-Flash`。运行详情汇总所有请求，也可按上游筛选。不带 `/v1` 的旧文本路径可在「设置 → API 与出口 → 旧客户端路由」设置默认上游。
 
@@ -233,6 +241,7 @@ OpenAI 兼容客户端统一使用 **Base URL `http://127.0.0.1:8788/v1`**。先
 | `wb-intl/` | WorkBuddy 国际版账号池 |
 | `codearts/` | 已启用的 CodeArts 出口 |
 | `minimax/` | 已启用的 MiniMax 官方套餐出口 |
+| `trae/` | 已启用的 Trae CN 出口 |
 
 例如，用同一个 Key 通过 `wb-intl/deepseek-v4.1-flash` 发起调用：
 
@@ -319,7 +328,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 318 个套件：237 个 Python + 81 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。Windows 上如果 `python` 不是 3.9+，请改用 `py -3 tests/run_all.py`。
+- 319 个套件：238 个 Python + 81 个 JS；JS 需要 PATH 上有 `node`，缺失时会跳过并提示。Windows 上如果 `python` 不是 3.9+，请改用 `py -3 tests/run_all.py`。
 - `tests/_mobile_check.py` 是独立的 Playwright 手机 / 桌面布局检查器（需自行安装 Playwright），按需手动运行，不在上面的套件集里。
 - `tests/_visual_recent.py` 是同一类手动检查器：用合成 fixture 起一份 1480 宽的「请求列表」，验证失败徽章点开的详情弹窗、四个过滤下拉真的把参数发到 `/usage/recent`，并把列表 / 弹窗 / 筛选条截图写到系统临时目录的 `wb-visual-recent/`。
 - CI（[`.github/workflows/tests.yml`](.github/workflows/tests.yml)）跑同一条命令：Ubuntu 上 Python 3.9 与 3.12（3.9 是本项目声称的最低版本），Windows 上 Python 3.12；推送 `v*` tag 时额外断言 **tag == 源码版本**（`-ci` 演练 tag 豁免）。

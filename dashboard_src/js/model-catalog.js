@@ -576,7 +576,8 @@ function renderAvailableModels(){
     //    上游一旦调价面板会继续宣传免费；cn 的夜间注记在 credits 缺失时还会
     //    兜底显示写死的 0.79x。现在取不到就不显示数字。
     const isMiniMax = m.route_id === 'minimax';
-    const billing = {subscription: '官方套餐', metered: '按量计费'}[CHANNEL_BY_ROUTE.get(m.route_id)?.billing];
+    const billing = m.route_realm === 'trae' ? '订阅积分'
+      : {subscription: '官方套餐', metered: '按量计费'}[CHANNEL_BY_ROUTE.get(m.route_id)?.billing];
     let credBadge = billing ? '<span class="badge">' + billing + '</span>' : '-';
     const credText = (m.credits == null ? '' : String(m.credits)).trim();
 

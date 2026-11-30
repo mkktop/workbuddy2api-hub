@@ -45,8 +45,7 @@
     <div id="apiChannelAccountRows" class="provider-account-cards"></div>
   </section>
   <!-- CodeArts 视图：账号池由本进程直接管理。 -->
-  <section id="codeartsAccountsSection" style="display:none">
-    <div class="sec-head">
+  <section id="codeartsAccountsSection" style="display:none">    <div class="sec-head">
       <h2>CodeArts 账号<em id="codeartsAcctCount"></em></h2>
       <div class="legend"><span>账号、token 续期、模型发现、冷却与签到都由本进程直接完成。</span></div>
     </div>
@@ -57,6 +56,24 @@
       <button class="sec" onclick="loadCodeartsOverview(true)">刷新</button>
     </div>
     <div id="codeartsAccounts"></div>
+  </section>
+  <!-- Trae 视图：账号保存 Cloud-IDE-JWT + refresh token，JWT 由网关自动续期。 -->
+  <section id="traeAccountsSection" hidden>
+    <div class="sec-head">
+      <h2>Trae 账号</h2>
+      <p class="set-desc" id="traeAccountStatus"></p>
+    </div>
+    <form id="traeAccountForm" class="provider-account-form" onsubmit="saveTraeAccount(event)" hidden>
+      <p class="set-desc">填写网页版抓到的 Cloud-IDE-JWT 与 refresh token；有 refresh token 时 JWT 到期会自动续期。</p>
+      <label class="field"><span class="field-label">账号名称</span><input id="traeAccountName" maxlength="80"></label>
+      <label class="field"><span class="field-label">站点</span><select id="traeAccountEdition"><option value="cn">中国站</option><option value="sg">国际站</option></select></label>
+      <label class="field"><span class="field-label">Cloud-IDE-JWT</span><input id="traeAccountJwt" type="password" autocomplete="new-password" maxlength="8192"></label>
+      <label class="field"><span class="field-label">Refresh Token</span><input id="traeAccountRefresh" type="password" autocomplete="new-password" maxlength="4096" placeholder="可选；有它才能自动续期"></label>
+      <label class="field"><span class="field-label">User ID</span><input id="traeAccountUser" maxlength="128" placeholder="留空则从 JWT 读取"></label>
+      <button type="submit" class="primary">保存账号</button>
+      <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
+    </form>
+    <div id="traeAccountRows" class="provider-account-cards"></div>
   </section>
   <section id="workbuddyAccountsSection">
     <h2 title="多个账号按会话粘性 + 轮询使用；某个账号被上游拒绝时自动切到下一个">

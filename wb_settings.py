@@ -720,6 +720,144 @@ def set_minimax_config(accounts_dir, patch):
         return minimax_config(accounts_dir)
 
 
+TRAE_EDITIONS = ("cn", "sg")
+_TRAE_JWT = re.compile(r"[\x21-\x7e]{20,8192}")
+_TRAE_REFRESH = re.compile(r"[\x21-\x7e]{8,4096}")
+_TRAE_USER = re.compile(r"[\x21-\x7e]{1,128}")
+
+
+def _clean_trae_account(account):
+    """One stored Trae credential row, or None when the row is unusable."""
+    if not isinstance(account, dict) or not isinstance(account.get("uid"), str):
+        return None
+    jwt = account.get("jwt")
+    if not isinstance(jwt, str) or not _TRAE_JWT.fullmatch(jwt):
+        return None
+    refresh = account.get("refresh_token") or ""
+    if not isinstance(refresh, str) or (refresh and not _TRAE_REFRESH.fullmatch(refresh)):
+        return None
+    user_id = account.get("user_id") or ""
+    if not isinstance(user_id, str) or (user_id and not _TRAE_USER.fullmatch(user_id)):
+        return None
+    edition = account.get("edition") if account.get("edition") in TRAE_EDITIONS else "cn"
+    expires_at = account.get("expires_at")
+    return {"uid": account["uid"], "name": str(account.get("name") or account["uid"])[:80],
+            "enabled": account.get("enabled") is not False,
+            "edition": edition, "jwt": jwt, "refresh_token": refresh,
+            "user_id": user_id,
+            "expires_at": int(expires_at) if type(expires_at) in (int, float)
+            and expires_at > 0 else None}
+
+
+def trae_config(accounts_dir):
+    raw = load(accounts_dir).get("trae")
+    row = raw if isinstance(raw, dict) else {}
+    edition = row.get("edition") if row.get("edition") in TRAE_EDITIONS else "cn"
+    accounts = row.get("accounts")
+    accounts = [_clean_trae_account(account) for account in accounts] \
+        if isinstance(accounts, list) else []
+    config = {"enabled": row.get("enabled") is True, "edition": edition,
+              "accounts": [account for account in accounts if account]}
+    # 自定义网关（自建反代 / 测试替身）走这两个键；普通部署留空。
+    for field in ("host", "api_base"):
+        value = row.get(field)
+        if isinstance(value, str) and value.startswith("http"):
+            config[field] = value
+    return config
+
+
+def trae_configured(accounts_dir):
+    config = trae_config(accounts_dir)
+    return config["enabled"] and bool(config["accounts"])
+
+
+def set_trae_account(accounts_dir, patch):
+    """新增 / 编辑 / 删除一个 Trae 账号（Cloud-IDE-JWT + refresh token）。"""
+    if not isinstance(patch, dict):
+        raise ValueError("Trae account details must be an object")
+    import wb_trae
+
+    with _lock:
+        config = trae_config(accounts_dir)
+        accounts = config["accounts"]
+        uid = patch.get("uid") or ""
+        existing = next((account for account in accounts if account["uid"] == uid), None)
+        if uid and existing is None:
+            raise ValueError("Trae account was not found")
+        if patch.get("action") == "delete":
+            if existing is None:
+                raise ValueError("Select an account to remove")
+            accounts.remove(existing)
+        else:
+            current = existing or {}
+            jwt = patch.get("jwt", "")
+            jwt = jwt.strip() if isinstance(jwt, str) else ""
+            refresh = patch.get("refresh_token", "")
+            refresh = refresh.strip() if isinstance(refresh, str) else ""
+            user_id = patch.get("user_id", current.get("user_id", ""))
+            user_id = user_id.strip() if isinstance(user_id, str) else ""
+            name = patch.get("name", current.get("name", ""))
+            enabled = patch.get("enabled", current.get("enabled", True))
+            edition = patch.get("edition", current.get("edition", config["edition"]))
+            if not jwt:
+                jwt = current.get("jwt", "")
+            if not refresh:
+                refresh = current.get("refresh_token", "")
+            if not _TRAE_JWT.fullmatch(jwt or ""):
+                raise ValueError("Enter a valid Trae Cloud-IDE-JWT")
+            if refresh and not _TRAE_REFRESH.fullmatch(refresh):
+                raise ValueError("Enter a valid Trae refresh token")
+            if not isinstance(name, str) or len(name.strip()) > 80 or not isinstance(enabled, bool):
+                raise ValueError("Invalid account name or status")
+            if edition not in TRAE_EDITIONS:
+                raise ValueError("Invalid Trae site")
+            if user_id and not _TRAE_USER.fullmatch(user_id):
+                raise ValueError("Invalid Trae user ID")
+            if any(account is not existing and account["jwt"] == jwt for account in accounts):
+                raise ValueError("This Trae JWT is already saved")
+            expires_at = wb_trae.jwt_expiry(jwt)
+            if not expires_at and jwt == current.get("jwt"):
+                expires_at = current.get("expires_at")
+            updated = {"uid": uid or "trae-" + secrets.token_hex(8),
+                       "name": name.strip() or "Trae", "enabled": enabled,
+                       "edition": edition, "jwt": jwt, "refresh_token": refresh,
+                       "user_id": user_id or wb_trae.jwt_identity(jwt),
+                       "expires_at": int(expires_at) if expires_at else None}
+            if existing is None:
+                accounts.append(updated)
+            else:
+                existing.update(updated)
+        data = load(accounts_dir)
+        data["trae"] = {"enabled": config["enabled"], "edition": config["edition"],
+                        "accounts": accounts}
+        if config.get("host"):
+            data["trae"]["host"] = config["host"]
+        if config.get("api_base"):
+            data["trae"]["api_base"] = config["api_base"]
+        save(accounts_dir, data)
+        return trae_config(accounts_dir)
+
+
+def update_trae_token(accounts_dir, uid, *, jwt=None, refresh_token=None, expires_at=None):
+    """续期回写的落盘点；只改 token 字段，不碰账号其它属性。"""
+    with _lock:
+        data = load(accounts_dir)
+        row = data.get("trae")
+        if not isinstance(row, dict):
+            return
+        for account in row.get("accounts") or []:
+            if not isinstance(account, dict) or account.get("uid") != uid:
+                continue
+            if jwt:
+                account["jwt"] = jwt
+            if refresh_token:
+                account["refresh_token"] = refresh_token
+            if expires_at:
+                account["expires_at"] = int(expires_at)
+            save(accounts_dir, data)
+            return
+
+
 def codearts_config(accounts_dir):
     """CodeArts 配置的薄包装，避免 wb_settings ↔ wb_codearts 的模块级循环。"""
     import wb_codearts

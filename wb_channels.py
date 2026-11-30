@@ -14,7 +14,7 @@ class Channel(namedtuple("ChannelFields", (
 
     @property
     def api_catalog(self):
-        return self.adapter in ("minimax", "api_key")
+        return self.adapter in ("minimax", "api_key", "trae")
 
     def panel_entry(self):
         return {"realm": self.realm, "route_id": self.route_id,
@@ -34,6 +34,9 @@ CHANNELS = (
             quota_url="https://www.bigmodel.cn/coding-plan/personal/usage"),
     Channel("deepseek", "deepseek", "DeepSeek API", "DeepSeek API", "api_key", "metered", "DeepSeek", 5,
             account_help="使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。", balance=True),
+    Channel("trae", "trae", "Trae CN", "Trae", "trae", "credits", "Trae", 6,
+            account_help="使用 Trae CN 账号的 Cloud-IDE-JWT 与 refresh token；模型与额度按 Trae 账号结算。",
+            quota_url="https://www.trae.cn/"),
 )
 
 BY_REALM = {channel.realm: channel for channel in CHANNELS}
@@ -43,7 +46,7 @@ API_KEY_REALMS = tuple(channel.realm for channel in CHANNELS if channel.adapter 
 API_CATALOG_REALMS = tuple(channel.realm for channel in CHANNELS if channel.api_catalog)
 API_CATALOG_ROUTES = frozenset(channel.route_id for channel in CHANNELS if channel.api_catalog)
 EXTERNAL_PRICE_REALMS = tuple(channel.realm for channel in CHANNELS
-                              if channel.adapter in ("codearts", "api_key"))
+                              if channel.adapter in ("codearts", "api_key", "trae"))
 UNPRICED_POLICIES = frozenset(realm + ":unpriced" for realm in EXTERNAL_PRICE_REALMS)
 
 

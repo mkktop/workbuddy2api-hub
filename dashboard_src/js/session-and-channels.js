@@ -254,6 +254,9 @@ function updateUI(){
   refreshVisibleAccountResources(view);
   const caSection = document.getElementById("codeartsAccountsSection");
   if(caSection) caSection.style.display = view === 'codearts' ? '' : 'none';
+  const traeSection = document.getElementById('traeAccountsSection');
+  if(traeSection) traeSection.hidden = view !== 'trae';
+  renderTraeAccounts(view);
 };
 
 // 切换视图的唯一入口：改完 VIEW_REALM 立刻用**已经加载好的**全量 window.ACCOUNTS
@@ -335,6 +338,7 @@ function addChannelAccount(){
   if(!channelEnabled(realm)) return;
   switch(channelDefinition(realm)?.adapter){
     case 'minimax': return editMiniMaxAccount();
+    case 'trae': return editTraeAccount();
     case 'api_key': return editApiChannelAccount();
     case 'codearts': return openCodeartsOauthModal();
     case 'workbuddy': return openLoginModal(realm);
@@ -724,6 +728,7 @@ const accountResourceRefreshing = new Set();
 let providerAccountUsageReady = false;
 
 function providerAccounts(realm){
+  if(realm === 'trae') return window.TRAE_ACCOUNTS || [];
   return (realm === 'minimax' ? window.MINIMAX_ACCOUNTS : window.API_CHANNEL_ACCOUNTS?.[realm]) || [];
 }
 
@@ -767,6 +772,7 @@ function renderProviderAccountCards(rows, realm, accounts){
       '<article class="provider-account-card" data-provider-account="' + esc(account.uid) + '" data-account-realm="' + esc(realm) + '">'
       + '<div class="provider-account-head"><div class="provider-account-name"><h3>' + esc(account.name) + '</h3>'
       + (account.region ? '<span class="badge">' + (account.region === 'cn' ? '中国站' : '国际站') + '</span>' : '')
+      + (account.expires_at ? '<span class="badge ' + (account.expires_at * 1000 > Date.now() ? 'ok">凭证有效' : 'off">凭证已过期') + '</span>' : '')
       + '<span class="badge st ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
       + '<div class="sec-tools">'
       + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
@@ -853,6 +859,7 @@ async function saveMiniMaxAccount(event){
 function editProviderAccount(button){
   const {providerAccount, accountRealm} = button.closest('[data-provider-account]').dataset;
   if(accountRealm === 'minimax') editMiniMaxAccount(providerAccount);
+  else if(accountRealm === 'trae') editTraeAccount(providerAccount);
   else editApiChannelAccount(providerAccount, accountRealm);
 }
 
@@ -864,11 +871,90 @@ async function changeProviderAccount(button, remove){
   try{
     const patch = remove ? {uid, action: 'delete'} : {uid, enabled: !account.enabled};
     if(realm === 'minimax') await applyMiniMaxSettings({account: patch});
+    else if(realm === 'trae') await applyTraeAccount(patch);
     else await updateApiChannelAccount(realm, patch);
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
   }finally{
     button.disabled = false;
+  }
+}
+
+// ---- Trae：Cloud-IDE-JWT + refresh token，JWT 由网关自动续期 ----
+
+function traeAccounts(){
+  return window.TRAE_ACCOUNTS || [];
+}
+
+function renderTraeAccounts(realm){
+  const accounts = traeAccounts();
+  const count = document.getElementById('tabTraeAccounts');
+  if(count) count.textContent = accounts.filter(a => a.enabled).length + ' / ' + accounts.length;
+  const status = document.getElementById('traeAccountStatus');
+  if(status){
+    const active = accounts.filter(a => a.enabled).length;
+    const live = accounts.filter(a => a.enabled && a.expires_at
+      && a.expires_at * 1000 > Date.now()).length;
+    status.textContent = accounts.length + ' 个账号 · ' + active + ' 个已启用 · '
+      + live + ' 个凭证有效';
+  }
+  const rows = document.getElementById('traeAccountRows');
+  if(!rows || realm !== 'trae') return;
+  // 账号卡片的站点徽标复用 region 字段：cn → 中国站，sg → 国际站。
+  const cards = accounts.map(account => ({...account, region: account.edition}));
+  renderProviderAccountCards(rows, 'trae', cards);
+}
+
+function editTraeAccount(uid = ''){
+  const account = traeAccounts().find(row => row.uid === uid);
+  const form = document.getElementById('traeAccountForm');
+  form.dataset.uid = account?.uid || '';
+  document.getElementById('traeAccountName').value = account?.name || '';
+  document.getElementById('traeAccountEdition').value = account?.edition || 'cn';
+  document.getElementById('traeAccountUser').value = '';
+  const jwt = document.getElementById('traeAccountJwt');
+  jwt.value = '';
+  jwt.required = !account;
+  jwt.placeholder = account ? '留空保留已保存的 JWT' : '';
+  const refresh = document.getElementById('traeAccountRefresh');
+  refresh.value = '';
+  refresh.placeholder = account ? '留空保留已保存的 refresh token' : '可选；有它才能自动续期';
+  form.hidden = false;
+  document.getElementById('traeAccountName').focus();
+}
+
+async function applyTraeAccount(patch){
+  const result = await postJSON('/settings/save', {trae_account: patch});
+  if(result.trae) window.TRAE_CONFIG = result.trae;
+  if(result.trae_accounts) window.TRAE_ACCOUNTS = result.trae_accounts;
+  renderTraeAccounts(window.VIEW_REALM);
+  window.updateUI();
+  await refreshActiveRealm();
+  if(window.VIEW_REALM === 'trae' && typeof loadModels === 'function') await loadModels();
+  return result;
+}
+
+async function saveTraeAccount(event){
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = event.submitter || form.querySelector('button[type="submit"]');
+  if(button) button.disabled = true;
+  try{
+    await applyTraeAccount({
+      uid: form.dataset.uid,
+      name: document.getElementById('traeAccountName').value.trim(),
+      edition: document.getElementById('traeAccountEdition').value,
+      jwt: document.getElementById('traeAccountJwt').value.trim(),
+      refresh_token: document.getElementById('traeAccountRefresh').value.trim(),
+      user_id: document.getElementById('traeAccountUser').value.trim(),
+    });
+    form.reset();
+    form.hidden = true;
+    toast('Trae 账号已保存', 'ok');
+  }catch(error){
+    toast('保存失败: ' + error.message, 'bad');
+  }finally{
+    if(button) button.disabled = false;
   }
 }
 
