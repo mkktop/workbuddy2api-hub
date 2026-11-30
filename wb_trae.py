@@ -860,6 +860,18 @@ def _tool_payload(definitions):
                       separators=(",", ":"), sort_keys=True)
 
 
+def _declared_tool_names(tools):
+    names = set()
+    for tool in tools if isinstance(tools, list) else []:
+        if not isinstance(tool, dict):
+            continue
+        function = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+        name = function.get("name")
+        if isinstance(name, str) and name.strip():
+            names.add(name.strip())
+    return names
+
+
 def _tool_prompt(tools, tool_choice, parallel_tool_calls):
     definitions = []
     for tool in tools:
@@ -1009,6 +1021,17 @@ def _build_body(payload, account, descriptor, edition):
             "auto_create_project": False, "origin": "web"}
 
 
+def _http_detail(exc, limit=400):
+    """读取错误响应体的一小段，供错误信息与日志定位；不含请求凭证。"""
+    try:
+        raw = exc.read(limit)
+    except Exception:
+        return ""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", "replace").strip()
+    return str(raw).strip()
+
+
 def _create_session(base, edition, token, body, timeout=60):
     url = base + "/chat_sessions"
     try:
@@ -1016,14 +1039,17 @@ def _create_session(base, edition, token, body, timeout=60):
                          body, timeout=timeout)
     except HTTPError as exc:
         status = exc.code
+        detail = _http_detail(exc)
         _close_quietly(exc)
         if status in (401, 403):
-            raise _error(url, 401, "Trae 拒绝了当前凭证", retry_account=False) from None
+            raise _error(url, 401, "Trae 拒绝了当前凭证") from None
         if status == 429:
             raise _error(url, 429, "Trae 账号并发或额度已满", retry_account=True) from None
         if status == 400:
-            raise _error(url, 400, "Trae 拒绝了模型或请求参数") from None
-        raise _error(url, 502, "Trae 会话创建失败", retry_account=True) from None
+            raise _error(url, 400, "Trae 拒绝了模型或请求参数" +
+                         (": " + detail if detail else "")) from None
+        raise _error(url, 502, "Trae 会话创建失败 (%s)%s" % (
+            status, ": " + detail if detail else ""), retry_account=True) from None
     except (URLError, OSError):
         raise _error(url, 502, "无法连接 Trae 上游", retry_account=True) from None
     with response:
@@ -1037,6 +1063,10 @@ def _create_session(base, edition, token, body, timeout=60):
         text = "Trae 会话创建失败"
         if code not in (None, 0, "0") or message:
             text += "：%s %s" % (code if code is not None else "", message)
+        elif payload:
+            # 上游回了 200 但没有回合 id（配额/队列/风控的软拒绝都长这样），
+            # 把原始回包前一段带上，否则只剩一句无法定位的失败。
+            text += "：" + json.dumps(payload, ensure_ascii=False)[:300]
         raise _error(url, 502, text.strip())
     return session_id, message_id
 
@@ -1140,7 +1170,14 @@ def _extract_tool_calls(raw):
 
 
 def _reasoning_of(data):
-    for key in ("reasoning_content", "reasoningContent", "thought", "thinking"):
+    # 新版 plan_item 带 reasoning_content（可能为空字符串），此时 thought 是
+    # 可见答案而不是思考；把空字符串当成"没有"再回退到 thought 会让同一段
+    # 文本既进 reasoning_content 又进 content。
+    for key in ("reasoning_content", "reasoningContent"):
+        if key in data:
+            value = data.get(key)
+            return value if isinstance(value, str) else ""
+    for key in ("thought", "thinking"):
         value = data.get(key)
         if isinstance(value, dict):
             value = value.get("content") or value.get("text") or value.get("summary")
@@ -1256,8 +1293,12 @@ class _Translator:
     tool_calls，未闭合的尾巴先藏住。
     """
 
-    def __init__(self, model):
+    def __init__(self, model, allowed_tools=None):
         self.model = model
+        # Trae 的 agent 会把自家工具（EnvironmentSetup / read_file / finish…）
+        # 也作为 tool_call_info 发出来。只放行调用方声明过的工具名，否则客户端
+        # 会收到一个它没声明、也执行不了的工具调用，整轮直接判失败。
+        self.allowed_tools = set(allowed_tools or ())
         self.chunk_id = "chatcmpl-trae-" + uuid.uuid4().hex[:20]
         self.raw = ""
         self.visible = ""
@@ -1304,6 +1345,8 @@ class _Translator:
             return []
         frames = [self._start()]
         for call in calls:
+            if call.get("name") not in self.allowed_tools:
+                continue
             key = call.get("key") or json.dumps([call.get("name"), call.get("arguments")],
                                                 sort_keys=True, ensure_ascii=False)
             # 同一个调用可能同时出现在文本块和 tool_call_info 里；按名字+参数
@@ -1412,7 +1455,11 @@ class _Translator:
                 frames.append(self._start() + self._chunk({"reasoning_content": delta}))
         for call in _tool_call_events(data):
             if call.get("summary") and not call.get("name"):
-                self.raw = (self.raw + ("\n\n" if self.raw else "") + call["summary"])
+                # finish 的 summary 通常就是刚流出去的答案：已经出现过就不要再
+                # 拼一遍（否则每条回复都以 "pong\n\npong" 结尾）。
+                summary = call["summary"].strip()
+                if summary and summary not in self.raw:
+                    self.raw = (self.raw + ("\n\n" if self.raw else "") + summary)
                 continue
             frames.extend(self._emit_calls([call]))
         for call in _extract_tool_calls(self.raw):
@@ -1558,11 +1605,18 @@ def _open_chat_once(config, account, payload, accounts_dir):
         _close_quietly(exc)
         token = _token(account, config, accounts_dir, force=True)
         session_id, message_id = _create_session(base, edition, token, body)
-    response = _open_events(base, edition, token, session_id, message_id)
+    try:
+        response = _open_events(base, edition, token, session_id, message_id)
+    except HTTPError:
+        # 回合已经建出来了却读不到事件流：主动停掉，别让它占着上游的并发槽
+        #（solo agent 每账号只允许 2 个并行回合）。
+        _stop_session(base, edition, token, session_id, message_id)
+        raise
     _custom, level = _apply_effort(descriptor, payload)
     stop = lambda: _stop_session(base, edition, token, session_id, message_id)
     return _TraeChatStream(response, _Translator(
-        descriptor.get("config_name") or payload.get("model")),
+        descriptor.get("config_name") or payload.get("model"),
+        allowed_tools=_declared_tool_names(payload.get("tools"))),
         on_close=stop), TraeAccount(account["uid"]), level
 
 

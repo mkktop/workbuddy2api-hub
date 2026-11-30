@@ -335,6 +335,77 @@ class TraeProtocolTests(unittest.TestCase):
         stored = S.trae_config(self.dir)["accounts"][0]
         self.assertEqual(stored["refresh_token"], "refresh-12345678")
 
+    def test_split_layout_thought_is_content_and_finish_summary_is_deduped(self):
+        # 真实上游：plan_item 用 thought 承载答案、reasoning_content 为空；
+        # 结束帧的 finish.summary 又重复一次答案。
+        self.fake.events = [
+            ("plan_item", json.dumps({"thought": "pong",
+                                      "reasoning_content": ""})),
+            ("plan_item", json.dumps({
+                "thought": "", "reasoning_content": "",
+                "tool_call_info": {"id": "pi_1", "name": "finish",
+                                   "params": {"summary": "pong"}}})),
+            ("done", json.dumps({"finish_reason": "stop"})),
+            ("[DONE]", ""),
+        ]
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3",
+            "messages": [{"role": "user", "content": "hi"}]})
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        reasoning = "".join(chunk["choices"][0]["delta"].get("reasoning_content", "")
+                            for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "pong")
+        self.assertEqual(reasoning, "")
+
+    def test_internal_tool_calls_are_dropped_without_declared_tools(self):
+        self.fake.events = [
+            ("plan_item", json.dumps({
+                "content": "pong",
+                "tool_call_info": {"tool_call_id": "env-1",
+                                   "toolCallName": "EnvironmentSetup",
+                                   "params": {"command": "Workspace preparing"}}})),
+            ("done", json.dumps({"finish_reason": "stop"})),
+            ("[DONE]", ""),
+        ]
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3", "stream": True,
+            "messages": [{"role": "user", "content": "hi"}]})
+        calls = [call for chunk in chunks if chunk.get("choices")
+                 for call in chunk["choices"][0]["delta"].get("tool_calls") or []]
+        self.assertEqual(calls, [])
+        finish = [chunk["choices"][0]["finish_reason"] for chunk in chunks
+                  if chunk.get("choices") and chunk["choices"][0]["finish_reason"]]
+        self.assertEqual(finish, ["stop"])
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "pong")
+
+    def test_only_declared_tool_names_are_forwarded(self):
+        self.fake.events = [
+            ("plan_item", json.dumps({
+                "content": "",
+                "tool_call_info": {"tool_call_id": "env-1",
+                                   "toolCallName": "EnvironmentSetup",
+                                   "params": {"command": "prep"}}})),
+            ("plan_item", json.dumps({
+                "content": "",
+                "tool_call_info": {"tool_call_id": "call-ok",
+                                   "toolCallName": "read_file",
+                                   "params": {"path": "a.txt"}}})),
+            ("done", json.dumps({"finish_reason": "tool_calls"})),
+            ("[DONE]", ""),
+        ]
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3",
+            "messages": [{"role": "user", "content": "read it"}],
+            "tools": [{"type": "function", "function": {
+                "name": "read_file", "description": "read",
+                "parameters": {"type": "object"}}}]})
+        calls = [call for chunk in chunks if chunk.get("choices")
+                 for call in chunk["choices"][0]["delta"].get("tool_calls") or []]
+        self.assertEqual([call["function"]["name"] for call in calls], ["read_file"])
+
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
             self.config(), {"model": "Kimi-K3",
