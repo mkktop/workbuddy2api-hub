@@ -27,7 +27,7 @@ async function loadSettings(showToast, opts){
     renderChannelSettings(data.channels);
     renderMiniMaxPlan(data.minimax, data.minimax_accounts);
     window.API_CHANNEL_ACCOUNTS = data.api_channel_accounts || {};
-    renderApiChannelAccounts(window.VIEW_REALM, true);
+    renderApiChannelAccounts(window.VIEW_REALM);
 
     // 面板窗口限高：字段缺失（后端旧一点）或存坏了都按默认 640px 算，0 = 不限。
     // 坏值回落默认状态这条口径与「顶部页签显示」「账号区折叠」一致，见

@@ -257,6 +257,18 @@ class LedgerTests(unittest.TestCase):
             self.assertEqual(changed["rows"][0]["total_tokens"], 2)
             self.assertEqual(read.call_count, 2)
 
+    def test_recent_snapshot_survives_rotation_and_archive_compression(self):
+        self.append(100, 10)
+        self.append(101, 20)
+        first = proxy.recent_usage(limit=1, snapshot="latest")
+        self.assertTrue(ledger.rotate(self.path, 1))
+        ledger.maintain_archive(self.path, 1, threading.Event())
+        self.append(102, 30)
+        older = proxy.recent_usage(limit=1, page=2, snapshot=first["snapshot"])
+        self.assertEqual(older["total"], 2)
+        self.assertEqual([r["total_tokens"] for r in older["rows"]], [10])
+        self.assertFalse(older.get("history_reset"))
+
 
 class BoardTests(unittest.TestCase):
     def test_preview_is_published_before_the_history_job_completes(self):

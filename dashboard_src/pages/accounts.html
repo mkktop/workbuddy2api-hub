@@ -19,28 +19,30 @@
   <section id="minimaxAccountsSection" hidden>
     <div class="sec-head">
       <h2>MiniMax 套餐账号</h2>
+      <p class="set-desc" id="miniMaxAccountStatus"></p>
     </div>
-    <p class="set-desc" id="miniMaxAccountStatus"></p>
-    <form id="miniMaxAccountForm" class="minimax-account-form" onsubmit="saveMiniMaxAccount(event)" hidden>
+    <form id="miniMaxAccountForm" class="provider-account-form" onsubmit="saveMiniMaxAccount(event)" hidden>
       <label class="field"><span class="field-label">账号名称</span><input id="miniMaxAccountName" maxlength="80"></label>
       <label class="field"><span class="field-label">站点</span><select id="miniMaxRegion"><option value="cn">中国站</option><option value="global">国际站</option></select></label>
       <label class="field"><span class="field-label">套餐 Key</span><input id="miniMaxPlanKey" type="password" autocomplete="new-password" placeholder="sk-cp-…"></label>
       <button type="submit" class="primary">保存账号</button>
       <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
     </form>
-    <div id="miniMaxAccountRows"></div>
+    <div id="miniMaxAccountRows" class="provider-account-cards"></div>
   </section>
   <section id="apiChannelAccountsSection" hidden>
-    <div class="sec-head"><h2 id="apiChannelAccountTitle">API 账号</h2></div>
-    <p id="apiChannelAccountHelp" class="set-desc"></p>
-    <form id="apiChannelAccountForm" class="minimax-account-form" onsubmit="saveApiChannelAccount(event)" hidden>
+    <div class="sec-head">
+      <h2 id="apiChannelAccountTitle">API 账号</h2>
+      <p id="apiChannelAccountStatus" class="set-desc"></p>
+    </div>
+    <form id="apiChannelAccountForm" class="provider-account-form" onsubmit="saveApiChannelAccount(event)" hidden>
+      <p id="apiChannelAccountHelp" class="set-desc"></p>
       <label class="field"><span class="field-label">账号名称</span><input id="apiChannelAccountName" maxlength="80"></label>
       <label class="field"><span class="field-label">上游 API Key</span><input id="apiChannelAccountKey" type="password" autocomplete="new-password" maxlength="512"></label>
       <button type="submit" class="primary">保存账号</button>
       <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
     </form>
-    <div id="apiChannelAccountRows"></div>
-    <a id="apiChannelQuotaLink" target="_blank" rel="noopener noreferrer" hidden>查看套餐额度</a>
+    <div id="apiChannelAccountRows" class="provider-account-cards"></div>
   </section>
   <!-- CodeArts 视图：账号池由本进程直接管理。 -->
   <section id="codeartsAccountsSection" style="display:none">

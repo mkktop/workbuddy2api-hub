@@ -27,17 +27,24 @@ def apply(accounts_dir, payload, *, configured_keys, realm_selectable):
         effects.append((name, args))
 
     with wb_settings.SettingsTransaction(accounts_dir):
-        _api_keys(accounts_dir, payload, reply, configured_keys, realm_selectable)
+        requires_codearts = _api_keys(accounts_dir, payload, reply, configured_keys)
         _limits_and_refresh(accounts_dir, payload, reply, after_commit)
         _schedule_and_models(accounts_dir, payload, reply, after_commit)
         _daily_activity(accounts_dir, payload, reply)
         _runtime_policy(accounts_dir, payload, reply, after_commit)
         _deployment(accounts_dir, payload, reply, after_commit)
         _channels(accounts_dir, payload, reply, after_commit)
+        # A new binding must be checked against the channel settings this
+        # transaction will commit, including any enablement in this payload.
+        if requires_codearts and not realm_selectable("codearts"):
+            raise Rejected(
+                400, "codearts realm is not configured; enable it in settings first",
+                "invalid_request_error")
     return reply, effects
 
 
-def _api_keys(accounts_dir, payload, reply, configured_keys, realm_selectable):
+def _api_keys(accounts_dir, payload, reply, configured_keys):
+    requires_codearts = False
     if "api_keys" in payload:
         raw = payload.get("api_keys")
         if not isinstance(raw, list):
@@ -83,10 +90,8 @@ def _api_keys(accounts_dir, payload, reply, configured_keys, realm_selectable):
             if realm not in wb_settings.REALMS:
                 raise Rejected(400, "realm must be a known text channel or empty",
                                    "invalid_request_error")
-            if realm == "codearts" and not realm_selectable("codearts"):
-                raise Rejected(
-                    400, "codearts realm is not configured; enable it in settings first",
-                    "invalid_request_error")
+            if realm == "codearts" and realm != stored.get("realm"):
+                requires_codearts = True
             # An older cached panel does not know this field at all, so a
             # row that omits it keeps whatever is stored instead of
             # silently dropping the restriction.
@@ -145,6 +150,7 @@ def _api_keys(accounts_dir, payload, reply, configured_keys, realm_selectable):
     if "auth_disabled" in payload:
         wb_settings.set_auth_disabled(accounts_dir, payload.get("auth_disabled"))
         reply["auth_disabled"] = bool(payload.get("auth_disabled"))
+    return requires_codearts
 
 
 def _limits_and_refresh(accounts_dir, payload, reply, after_commit):

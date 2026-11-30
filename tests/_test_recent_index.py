@@ -124,14 +124,14 @@ _real_index_page = P._recent_index_page
 _real_backward_page = P._recent_backward_page
 
 
-def _spy_index_page(snap, realm, page, limit):
+def _spy_index_page(snap, realm, page, limit, row_total=None):
     CALLS["index"] += 1
-    return _real_index_page(snap, realm, page, limit)
+    return _real_index_page(snap, realm, page, limit, row_total)
 
 
-def _spy_backward_page(realm, page, limit):
+def _spy_backward_page(realm, page, limit, before=None):
     CALLS["backward"] += 1
-    return _real_backward_page(realm, page, limit)
+    return _real_backward_page(realm, page, limit, before)
 
 
 P._recent_index_page = _spy_index_page
@@ -676,6 +676,22 @@ try:
           big_deep_old > 4 * 1024 * 1024, big_deep_old)
     check("4 万行日志：深页的读取量比老路小两个数量级",
           big_deep_old > big_deep * 20, (big_deep_old, big_deep))
+
+    os.environ["WB_RECENT_INDEX"] = "1"
+    first = P.recent_usage(limit=100, snapshot="latest")
+    expected = P.recent_usage(limit=100, page=300)
+    with io.open(big_log, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(jline(row(40000)))
+    P.recent_usage(limit=100)  # advance the index before requesting the older snapshot
+    pinned, pinned_bytes = read_bytes(lambda: P.recent_usage(
+        limit=100, page=300, snapshot=first["snapshot"]))
+    check("日志追加后，固定分页仍走索引且深页内容不变",
+          pinned["rows"] == expected["rows"] and pinned["total"] == 40000
+          and pinned_bytes <= 3 * 64 * 1024, pinned_bytes)
+    os.environ["WB_RECENT_INDEX"] = "0"
+    fallback = P.recent_usage(limit=100, page=300, snapshot=first["snapshot"])
+    check("索引关闭后仍可读取原快照中的同一页", fallback == pinned)
+    os.environ["WB_RECENT_INDEX"] = "1"
 finally:
     P.USAGE_LOG = real_log
     if os.path.exists(INDEX):

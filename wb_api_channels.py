@@ -19,6 +19,7 @@ DOCS = {
     "deepseek": "https://api-docs.deepseek.com/api/list-models/",
 }
 BALANCE_PATHS = {"deepseek": "/user/balance"}
+ZHIPU_QUOTA_URL = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
 _CHAT_FIELDS = ("model", "messages", "tools", "tool_choice", "parallel_tool_calls",
                 "temperature", "top_p", "stop", "response_format", "user")
 _EFFORTS = {"minimal": "low", "light": "low", "low": "low", "medium": "high",
@@ -57,8 +58,8 @@ def public_accounts(config):
              "enabled": account.get("enabled") is not False} for account in config["accounts"]]
 
 
-def _open(url, account, payload=None, timeout=12):
-    headers = {"Authorization": "Bearer " + account["api_key"],
+def _open(url, account, payload=None, timeout=12, *, bearer=True):
+    headers = {"Authorization": ("Bearer " if bearer else "") + account["api_key"],
                "Accept": "application/json" if payload is None else "text/event-stream"}
     if payload is not None:
         headers["Content-Type"] = "application/json"
@@ -66,8 +67,8 @@ def _open(url, account, payload=None, timeout=12):
     return _http.open(Request(url, data=data, headers=headers), timeout=timeout)
 
 
-def _official_json(url, account):
-    with _open(url, account) as response:
+def _official_json(url, account, *, bearer=True):
+    with (_open(url, account) if bearer else _open(url, account, bearer=False)) as response:
         body = response.read(2 * 1024 * 1024 + 1)
     if len(body) > 2 * 1024 * 1024:
         raise ValueError("Upstream response is too large")
@@ -245,7 +246,34 @@ def balance(realm, account):
     if not isinstance(rows, list):
         raise ValueError("Upstream did not return balance information")
     return {"is_available": data.get("is_available") is True,
-            "balances": [{"currency": row["currency"], "total_balance": str(row["total_balance"])}
+            "balances": [{"currency": row["currency"], "total_balance": str(row["total_balance"]),
+                          **{field: str(row[field]) for field in ("granted_balance", "topped_up_balance")
+                             if row.get(field) is not None}}
                          for row in rows if isinstance(row, dict)
                          and row.get("currency") in ("CNY", "USD")
                          and "total_balance" in row]}
+
+
+def zhipu_quota(account):
+    payload = _official_json(ZHIPU_QUOTA_URL, account, bearer=False)
+    data = payload.get("data")
+    if payload.get("success") is False or not isinstance(data, dict) or not isinstance(data.get("limits"), list):
+        raise ValueError("Upstream did not return subscription quota")
+    windows = []
+    periods = {(3, 5): "five_hours", (6, 1): "week", (5, 1): "month"}
+    for row in data["limits"]:
+        if not isinstance(row, dict) or row.get("type") not in ("TIME_LIMIT", "TOKENS_LIMIT", "CREDIT_LIMIT"):
+            continue
+        used = row.get("percentage")
+        percent = 100 - used if type(used) in (int, float) and 0 <= used <= 100 else None
+        remaining, total = row.get("remaining"), row.get("usage")
+        if type(remaining) is int and type(total) is int and 0 <= remaining <= total and total > 0:
+            percent = round(100 * remaining / total, 1)
+        reset = row.get("nextResetTime")
+        unit, number = row.get("unit"), row.get("number")
+        period = periods.get((unit, number)) if type(unit) is int and type(number) is int else None
+        windows.append({"kind": row["type"], "period": period, "remaining_percent": percent,
+                        "reset_at_ms": reset if type(reset) is int and 0 < reset <= 8640000000000000 else None})
+    order = ("five_hours", "week", "month", None)
+    windows.sort(key=lambda row: order.index(row["period"]))
+    return {"windows": windows}

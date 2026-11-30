@@ -441,30 +441,56 @@
     if(account.inCooldown || account.reserveBlocked || account.dailyLimitBlocked || account.creditLimitReached) return 'cool';
     return busy > 0 ? 'busy' : 'ok';
   }
-  function accountStarsOf(accounts, model, miniMaxAccounts, miniMaxEnabled = true){
+  function sanctumAccounts(){
+    var workbuddy = Array.isArray(window.ACCOUNTS) ? window.ACCOUNTS : [];
+    return CHANNEL_DEFINITIONS.flatMap(function(channel){
+      var realm = channel.realm;
+      if(!channelEnabled(realm)) return [];
+      var accounts;
+      if(channel.adapter === 'workbuddy'){
+        accounts = workbuddy.filter(function(a){ return a && (a.realm || 'intl') === realm; });
+      } else if(channel.adapter === 'codearts'){
+        accounts = window.CODEARTS_OVERVIEW?.accounts;
+      } else if(channel.adapter === 'minimax'){
+        accounts = window.MINIMAX_ACCOUNTS;
+      } else {
+        accounts = window.API_CHANNEL_ACCOUNTS?.[realm];
+      }
+      return (Array.isArray(accounts) ? accounts : []).map(function(a){
+        return {...a, realm: realm, channelLabel: channel.label, nickname: a.nickname || a.user_name || a.name,
+          enabled: a.enabled !== false && !a.disabled, inCooldown: a.inCooldown || a.cooling};
+      });
+    });
+  }
+  function accountStarsOf(accounts, model){
     var busy = new Map();
     model.live.forEach(function(c){
       if(c.account) busy.set(c.account, (busy.get(c.account) || 0) + 1);
     });
-    var sources = Array.isArray(accounts) ? accounts : [];
-    if(Array.isArray(miniMaxAccounts)){
-      sources = sources.concat(miniMaxAccounts.map(function(a){
-        var name = String(a.name || 'MiniMax');
-        return {uid: a.uid, nickname: name.includes('MiniMax') ? name : 'MiniMax · ' + name,
-          enabled: a.enabled && miniMaxEnabled};
-      }));
-    }
-    var list = sources.map(function(a){
+    var list = (Array.isArray(accounts) ? accounts : []).map(function(a){
       var uid = String((a && (a.uid || a.id)) || '');
       var n = busy.get(uid) || 0;
       var label = String((a && (a.nickname || a.name)) || uid.slice(0, 8) || '?');
-      return {uid: uid, label: label, state: starState(a, n), busy: n};
+      return {uid: uid, label: label, realm: a?.realm, channelLabel: a?.channelLabel, state: starState(a, n), busy: n};
     });
     list.sort(function(p, q){
       return STAR_RANK[p.state] - STAR_RANK[q.state] || p.label.localeCompare(q.label) || p.uid.localeCompare(q.uid);
     });
-    // 状态决定谁能入图，账号编号决定轨位。忙闲切换时，同一批恒星各自留在原轨位。
-    var visible = list.slice(0, ACCOUNT_STAR_MAX).sort(function(p, q){ return p.uid.localeCompare(q.uid); });
+    // 轨位有限时，每个已接入的渠道先留一个位置，再按状态补齐。
+    var visible = list;
+    if(list.length > ACCOUNT_STAR_MAX){
+      var channels = new Set();
+      var representatives = new Set(list.filter(function(star){
+        if(!star.realm || channels.has(star.realm)) return false;
+        channels.add(star.realm);
+        return true;
+      }));
+      visible = Array.from(representatives).concat(list.filter(function(star){
+        return !representatives.has(star);
+      })).slice(0, ACCOUNT_STAR_MAX);
+    }
+    // 账号编号决定轨位，忙闲切换时同一批恒星各自留在原轨位。
+    visible.sort(function(p, q){ return p.uid.localeCompare(q.uid); });
     return {stars: visible, overflow: Math.max(0, list.length - ACCOUNT_STAR_MAX)};
   }
 
@@ -1638,8 +1664,7 @@
       }).join('');
     }
     renderActiveFlow(lang);
-    var accounts = Array.isArray(window.ACCOUNTS) ? window.ACCOUNTS : [];
-    var pack = accountStarsOf(accounts, view.model, window.MINIMAX_ACCOUNTS, !!window.MINIMAX_PLAN?.enabled);
+    var pack = accountStarsOf(sanctumAccounts(), view.model);
     view.accountStars = pack.stars;
     view.overflow = pack.overflow;
     view.accountStarIndex = new Map(pack.stars.map(function(star, index){ return [star.uid, index]; }));
@@ -1749,7 +1774,7 @@
     if(hit && hit.kind === 'account-star'){
       var star = hit.ref;
       var status = star.state === 'busy' ? fill(lang, 'star_busy_n', {n: star.busy}) : textOf(lang, 'star_' + star.state);
-      lines = [star.label, status];
+      lines = [star.label, [star.channelLabel, status].filter(Boolean).join(' · ')];
       var last = view.accountStars[view.accountStars.length - 1];
       if(view.overflow && last && star.uid === last.uid){
         lines.push(fill(lang, 'star_overflow', {n: view.overflow}));
@@ -1906,6 +1931,7 @@
     orbitReturnProgress: orbitReturnProgress,
     ringSignals: ringSignals,
     dialAt: dialAt,
+    sanctumAccounts: sanctumAccounts,
     accountStarsOf: accountStarsOf,
     ledgerLine: ledgerLine,
     parseFrame: parseFrame,

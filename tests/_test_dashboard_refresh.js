@@ -77,17 +77,31 @@ const source = html.slice(start, end);
 
 function makeHarness() {
   const calls = [];
+  const signals = [];
+  const deadlines = new Map();
+  let nextTimer = 0;
   let release;
-  const inner = (gen) => {
+  const inner = (gen, _polled, _recentOnly, signal) => {
     calls.push(gen);
-    return new Promise((resolve) => { release = resolve; });
+    signals.push(signal);
+    return new Promise(resolve => {
+      release = resolve;
+      signal.addEventListener('abort', resolve, {once: true});
+    });
   };
-  const factory = new Function('refreshInner', source + '\nreturn {refresh, stopRuntimeRefresh};');
-  const {refresh, stopRuntimeRefresh} = factory(inner);
+  const factory = new Function('refreshInner', 'setTimeout', 'clearTimeout',
+    source + '\nreturn {refresh, stopRuntimeRefresh};');
+  const {refresh, stopRuntimeRefresh} = factory(inner, fn => {
+    const id = ++nextTimer;
+    deadlines.set(id, fn);
+    return id;
+  }, id => deadlines.delete(id));
   return {
     refresh,
     stopRuntimeRefresh,
     calls,
+    signals,
+    hitDeadline: () => [...deadlines.values()].forEach(fn => fn()),
     releaseAll: async () => {
       // 每次挂起的调用都放行，让排队的补跑得以执行
       for (let i = 0; i < 5; i++) {
@@ -146,6 +160,23 @@ function makeHarness() {
   await h.releaseAll();
   await leaving;
   assert.equal(h.calls.length, 1, '离开运行详情后取消排队中的轮询');
+
+  h = makeHarness();
+  const oldScope = h.refresh();
+  h.stopRuntimeRefresh();
+  const newScope = h.refresh();
+  assert.equal(h.calls.length, 2, '新范围立即刷新');
+  assert.equal(h.signals[0].aborted, true, '旧范围请求被取消');
+  await oldScope;
+  await h.refresh(true);
+  assert.equal(h.calls.length, 2, '旧请求完成不会放开新范围的轮询保护');
+  h.hitDeadline();
+  await newScope;
+  assert.equal(h.signals[1].aborted, true, '请求到达截止时间后被取消');
+  const nextPoll = h.refresh(true);
+  assert.equal(h.calls.length, 3, '超时后下一轮轮询可继续');
+  await h.releaseAll();
+  await nextPoll;
 
   console.log('dashboard refresh coalescing assertions passed');
 })().catch((err) => {

@@ -312,18 +312,47 @@ ok('忙碌账号优先入图，忙闲切换时恒星的轨位保持稳定', () =
   same(S.accountStarsOf(null, m).stars, []);
 });
 
-/* ---- 8. 调用序列的一行 ---------------------------------------------- */
-ok('MiniMax 套餐账号各自进入圣轮并关联在途请求', () => {
+ok('各渠道账号进入圣轮、关联在途请求并遵守渠道开关', () => {
   const model = S.createModel();
   S.apply(model, {type: 'start', seq: 1, id: 'm1'}, T0);
-  S.apply(model, {type: 'bind', seq: 2, id: 'm1', account: 'minimax-plan'}, T0);
-  const subscriptions = [{uid: 'minimax-plan', name: '中国站', enabled: true},
-                         {uid: 'minimax-2', name: '国际站', enabled: true}];
-  const stars = S.accountStarsOf([{uid: 'wb', nickname: 'WorkBuddy', enabled: true}], model, subscriptions).stars;
-  same(stars.map(star => [star.label, star.state]),
-    [['MiniMax · 国际站', 'ok'], ['MiniMax · 中国站', 'busy'], ['WorkBuddy', 'ok']]);
+  S.apply(model, {type: 'bind', seq: 2, id: 'm1', account: 'deepseek-account'}, T0);
+  const fixtures = {
+    CHANNEL_STATES: {intl: false, cn: true, minimax: true, codearts: true, zhipu: true, deepseek: true},
+    ACCOUNTS: [{uid: 'wb-intl', realm: 'intl'}, {uid: 'wb-cn', realm: 'cn', nickname: 'WorkBuddy'}],
+    MINIMAX_ACCOUNTS: [{uid: 'minimax-1', name: '中国站'}, {uid: 'minimax-2', name: '国际站'}],
+    CODEARTS_OVERVIEW: {accounts: [{uid: 'codearts-account', user_name: 'CodeArts 用户', cooling: true}]},
+    API_CHANNEL_ACCOUNTS: {zhipu: [{uid: 'zhipu-account', name: '套餐', enabled: false}],
+                           deepseek: [{uid: 'deepseek-account', name: 'API 账号'}]},
+  };
+  const previous = Object.fromEntries(Object.keys(fixtures).map(key => [key, page[key]]));
+  try {
+    Object.assign(page, fixtures);
+    const stars = S.accountStarsOf(S.sanctumAccounts(), model).stars;
+    same(stars.map(star => [star.label, star.realm, star.state]), [
+      ['CodeArts 用户', 'codearts', 'cool'], ['API 账号', 'deepseek', 'busy'],
+      ['中国站', 'minimax', 'ok'], ['国际站', 'minimax', 'ok'], ['WorkBuddy', 'cn', 'ok'],
+      ['套餐', 'zhipu', 'off'],
+    ]);
+    assert.equal(stars[1].channelLabel, 'DeepSeek API');
+    page.CHANNEL_STATES = {...fixtures.CHANNEL_STATES, zhipu: false};
+    assert.ok(!S.sanctumAccounts().some(account => account.realm === 'zhipu'));
+  } finally {
+    Object.assign(page, previous);
+  }
 });
 
+ok('轨位不足时仍为每个已接入的渠道留一个位置', () => {
+  const model = S.createModel();
+  const accounts = Array.from({length: 30}, (_, i) => ({uid: 'wb-' + i, realm: 'cn'}));
+  accounts.push({uid: 'zhipu-account', realm: 'zhipu', enabled: false},
+                {uid: 'deepseek-account', realm: 'deepseek'});
+  const {stars, overflow} = S.accountStarsOf(accounts, model);
+  assert.equal(stars.length, 24);
+  assert.equal(overflow, 8);
+  for(const realm of ['cn', 'zhipu', 'deepseek']) assert.ok(stars.some(star => star.realm === realm));
+});
+
+/* ---- 8. 调用序列的一行 ---------------------------------------------- */
 ok('序列的一行：结果符号、状态码和各项明细', () => {
   const line = S.ledgerLine('zh', {outcome: 'completed', model: 'gpt-5', account: 'acc-1', key: 'k-dev', kind: 'chat', stream: true,
     elapsedMs: 4100, ttftMs: 620, total: 2352, prompt: 1840, completion: 512}, () => '紫电');

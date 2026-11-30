@@ -28,25 +28,43 @@ function agentRequestRealm(){
   return Object.hasOwn(CHANNEL_INPUTS, v) ? v : 'intl';
 }
 
+let agentLoadGeneration = 0;
+let agentLoadedQuery = '';
+
+function agentCatalogQuery(){
+  const keyId = document.getElementById('agentKeySelect')?.value;
+  const query = new URLSearchParams({realm: agentRequestRealm()});
+  if(keyId) query.set('key_id', keyId);
+  return query.toString();
+}
+
 async function loadAgents(showToast){
-  if(AGENTS_LOADING) return;
-  AGENTS_LOADING = true;
+  const generation = ++agentLoadGeneration;
+  const query = agentCatalogQuery();
+  const modelSelect = document.getElementById('agentModelSelect');
+  if(agentLoadedQuery !== query){
+    agentLoadedQuery = '';
+    if(modelSelect){
+      modelSelect.disabled = true;
+      modelSelect.innerHTML = '<option value="">正在加载模型…</option>';
+    }
+  }
   const state = document.getElementById('agentDetectState');
   if(state){ state.textContent = '(检测中...)'; state.style.color = 'var(--dim)'; }
   try {
     // 带上出口：后端据此挑目录，否则下拉框永远跟着「默认出口」走，切到国际版
     // 视图、或把 Key 绑成国际版，都拿不到国际版模型。
-    const keyId = document.getElementById('agentKeySelect')?.value;
-    const query = new URLSearchParams({realm: agentRequestRealm()});
-    if(keyId) query.set('key_id', keyId);
     const data = await getJSON('/agents?' + query);
+    if(generation !== agentLoadGeneration) return;
     AGENTS_DATA = data || {};
     AGENT_MODELS = AGENTS_DATA.models || [];
     AGENT_KEYS = AGENTS_DATA.keys || AGENTS_DATA.api_keys || [];
     renderAgentConnForm();
+    if(agentCatalogQuery() !== query) return loadAgents(showToast);
+    agentLoadedQuery = query;
+    if(modelSelect) modelSelect.disabled = false;
     renderAgentCards();
     renderAgentManualUrls();
-    const n = agentClients().filter(c => c.installed || (c.status && c.status !== 'missing')).length;
     if(state){
       // 计数必须按卡片自己的判定来数（agentStatusBadge 认 installed / detected），
       // 否则会出现「5 张卡片、标题 4 个」的错位（issue #250）：卡片列表是全部
@@ -60,10 +78,10 @@ async function loadAgents(showToast){
     }
     if(showToast) toast('客户端检测完成', 'ok');
   } catch(e) {
+    if(generation !== agentLoadGeneration) return;
+    if(modelSelect && !agentLoadedQuery) modelSelect.innerHTML = '<option value="">模型清单加载失败</option>';
     if(state){ state.textContent = '(加载失败)'; state.style.color = 'var(--bad)'; }
     if(!isAuthError(e)) toast('智能体列表加载失败: ' + e.message, 'bad');
-  } finally {
-    AGENTS_LOADING = false;
   }
 }
 
@@ -216,6 +234,10 @@ function agentFindClient(id){
 }
 
 async function applyAgent(id, btn){
+  if(agentLoadedQuery !== agentCatalogQuery()){
+    toast('请先刷新并等待当前渠道的模型清单加载完成', 'warn');
+    return;
+  }
   const client = agentFindClient(id);
   if(!client){ toast('未找到客户端: ' + id, 'bad'); return; }
   const baseInput = document.getElementById('agentBaseUrl');

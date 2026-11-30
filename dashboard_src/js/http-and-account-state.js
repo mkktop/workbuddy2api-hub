@@ -69,7 +69,11 @@ async function shutdownGateway(opts){
 }
 async function getJSON(url, opts){
   // 服务已关闭：所有轮询静默挂起，不再发请求（见 shutdownGateway）。
-  if(GATEWAY_DOWN) return new Promise(function(){});
+  const signal = opts?.signal;
+  if(GATEWAY_DOWN){
+    if(signal) throw new Error('服务已关闭');
+    return new Promise(function(){});
+  }
   // cache 模式分两档，按"响应体在服务端是否有一份 TTL 缓存"来选：
   //
   //  - 默认 no-store：不落盘、每次整份重取。登录轮询（/accounts/login/poll）、
@@ -84,15 +88,18 @@ async function getJSON(url, opts){
   const cache = (opts && opts.revalidate) ? 'no-cache' : 'no-store';
   // 键里带上 cache 档位：同一 URL 若一处走可校验、一处走 no-store，两者语义不同
   // （前者允许浏览器回 304 复用副本），合并会让其中一方悄悄拿到不该拿的副本。
-  const key = cache + ' ' + url;
-  const hit = GETJSON_INFLIGHT.get(key);
-  if(hit && (Date.now() - hit.at) < GETJSON_STALE_MS) return hit.p;
   const run = async () => {
-    const r = await fetch(url, {cache: cache, headers: authHeaders()});
+    const r = await fetch(url, {cache, headers: authHeaders(), signal});
+    signal?.throwIfAborted();
     if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
     if(!r.ok) throw new Error(r.status);
     return r.json();
   };
+  // 由页面取消的请求独立执行，避免取消时连带中止其他页面的同地址读取。
+  if(signal) return run();
+  const key = cache + ' ' + url;
+  const hit = GETJSON_INFLIGHT.get(key);
+  if(hit && (Date.now() - hit.at) < GETJSON_STALE_MS) return hit.p;
   // 落定即摘除；只摘自己那一份，别误删后来顶替的登记项（上面超时换新时会顶替）。
   const entry = {p: null, at: Date.now()};
   entry.p = run().finally(() => { if(GETJSON_INFLIGHT.get(key) === entry) GETJSON_INFLIGHT.delete(key); });

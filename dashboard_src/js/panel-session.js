@@ -79,6 +79,7 @@ function panelSessionLost(){
   // running means each tick fails, re-opens the gate and logs another 401
   // server-side, which is how a stale tab ends up filling the log.
   PANEL_READY = false;
+  ACCOUNT_RESOURCE_CACHE.clear();
   stopRuntimeRefresh();
   if(window.WB_SANCTUM) window.WB_SANCTUM.sync();
   PANEL_TIMERS.forEach(t => clearInterval(t));

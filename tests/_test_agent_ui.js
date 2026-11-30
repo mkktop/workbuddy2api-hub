@@ -124,7 +124,11 @@ const api = new Function(script + `
   window.__applyAgent = applyAgent;
   window.__restoreAgent = restoreAgent;
   window.__loadAgents = loadAgents;
-  window.__setAgents = function(data, models){ AGENTS_DATA = data; AGENT_MODELS = models; };
+  window.__setAgents = function(data, models){
+    AGENTS_DATA = data;
+    AGENT_MODELS = models;
+    agentLoadedQuery = agentCatalogQuery();
+  };
   // 直接注入勾选态时三态要一起摆好：configured=false 会让「空集合」被读成
   // 「全都要」，只塞集合会测出一个假绿。
   window.__setSelection = function(list, configured){
@@ -481,6 +485,40 @@ const check = (label, cond, extra) => {
   await api.applyAgent('no-such-client', null);
   check('an unknown client is a no-op, not a crash',
         requests.filter(r => r.url.indexOf('/agents/apply') !== -1).length === 0);
+
+  // Resolve the earlier channel request after the newer selection.
+  const pendingCatalogs = new Map();
+  global.fetch = url => new Promise(resolve => pendingCatalogs.set(String(url), resolve));
+  const resolveCatalog = (query, model) => pendingCatalogs.get('/agents?' + query)({
+    ok: true, status: 200,
+    json: async () => ({
+      clients: CLIENTS,
+      models: [{id: model}],
+      keys: [{id: 'key-1', name: 'Domestic', realm: 'cn'}],
+    }),
+  });
+  select(['model-a', 'model-b']);
+  values.agentKeySelect = '';
+  api.setViewRealm('cn');
+  const oldCatalog = api.loadAgents();
+  api.setViewRealm('minimax');
+  const newCatalog = api.loadAgents();
+  check('both channel selections are requested immediately', pendingCatalogs.size === 2);
+  check('old options cannot be used while the new channel is loading',
+        modelSel.disabled && !modelSel.innerHTML.includes('model-a'));
+  resolveCatalog('realm=minimax', 'model-b');
+  await newCatalog;
+  resolveCatalog('realm=cn', 'model-a');
+  await oldCatalog;
+  check('late channel response cannot overwrite the current catalogue',
+        !modelSel.disabled && /model-b/.test(modelSel.innerHTML) && !/model-a/.test(modelSel.innerHTML));
+  values.agentKeySelect = 'key-1';
+  const boundCatalog = api.loadAgents();
+  check('a newly selected bound key requests its own channel',
+        pendingCatalogs.has('/agents?realm=cn&key_id=key-1'));
+  resolveCatalog('realm=cn&key_id=key-1', 'model-a');
+  await boundCatalog;
+  check('the chosen key catalogue is rendered', /model-a/.test(modelSel.innerHTML));
 
   // 服务端形态（看板不在网关本机）时入口不可用（issue #246）：/agents/available 回
   // enabled:false → 侧栏的「智能体」入口标成不可用并说明原因，?tab=agents 的书签

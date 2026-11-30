@@ -113,13 +113,15 @@ function renderConsoleInsights(rows, accts){
 let REFRESH_RUNNING = false;
 let REFRESH_QUEUED = false;
 let REFRESH_GEN = 0;
+const RUNTIME_REFRESH_TIMEOUT_MS = 20000;
 let RUNTIME_SUMMARY = null;
 const RECENT_SNAPSHOTS = new Map();
-async function recentSnapshot(url, hold){
+async function recentSnapshot(url, hold, signal){
   const cached = RECENT_SNAPSHOTS.get(url);
   if(hold && cached) return cached;
   const data = await getJSON(url + '&watch=1' + (cached && cached.revision
-    ? '&rev=' + encodeURIComponent(cached.revision) : ''));
+    ? '&rev=' + encodeURIComponent(cached.revision) : ''), {signal});
+  signal?.throwIfAborted();
   if(data.unchanged && cached) return cached;
   RECENT_SNAPSHOTS.delete(url);
   RECENT_SNAPSHOTS.set(url, data);
@@ -141,25 +143,34 @@ function setGatewayStatus(err){
 function stopRuntimeRefresh(){
   REFRESH_GEN++;
   REFRESH_QUEUED = false;
+  const active = REFRESH_RUNNING;
+  REFRESH_RUNNING = false;
+  if(active) active.abort();
 }
 
 async function refresh(polled = false, recentOnly = false){
-  // 定时轮询复用正在进行的一轮。主动切换渠道或筛选时排队补跑一次。
+  // 定时轮询复用正在进行的一轮。同范围手动刷新合并为一次补跑。
   if(polled && REFRESH_RUNNING) return;
   REFRESH_GEN++;
   if(REFRESH_RUNNING){
     REFRESH_QUEUED = {recentOnly: recentOnly && (REFRESH_QUEUED?.recentOnly ?? true)};
     return;
   }
-  REFRESH_RUNNING = true;
+  const active = new AbortController();
+  REFRESH_RUNNING = active;
+  const deadline = setTimeout(() => active.abort(), RUNTIME_REFRESH_TIMEOUT_MS);
   const gen = REFRESH_GEN;
-  try { await refreshInner(gen, polled === true, recentOnly); }
+  try { await refreshInner(gen, polled === true, recentOnly, active.signal); }
   finally {
-    REFRESH_RUNNING = false;
-    if(REFRESH_QUEUED){
-      const queued = REFRESH_QUEUED;
-      REFRESH_QUEUED = false;
-      refresh(false, queued.recentOnly);
+    clearTimeout(deadline);
+    active.abort();
+    if(REFRESH_RUNNING === active){
+      REFRESH_RUNNING = false;
+      if(REFRESH_QUEUED){
+        const queued = REFRESH_QUEUED;
+        REFRESH_QUEUED = false;
+        refresh(false, queued.recentOnly);
+      }
     }
   }
 }
@@ -172,19 +183,21 @@ function refreshAllCostViews(){
     loadAnalytics();
   }
 }
-async function refreshInner(gen, polled, recentOnly){
+async function refreshInner(gen, polled, recentOnly, signal){
   const scope = RUNTIME_REALM;
   const scopeQuery = '?realm=' + encodeURIComponent(scope);
   let summary, recent;
   try{
     const cachedSummary = recentOnly && RUNTIME_SUMMARY?.scope === scope ? RUNTIME_SUMMARY : null;
     [summary, recent] = await Promise.all([
-      cachedSummary || Promise.all([getJSON('/usage' + scopeQuery, POLL_READ),
-        getJSON('/usage/perf' + scopeQuery, POLL_READ)]).then(([usage, perf]) => ({scope, usage, perf})),
-      recentSnapshot(recentUrl(), polled && (RECENT_PAGE > 1 || RECENT_BEFORE)),
+      cachedSummary || Promise.all([
+        getJSON('/usage' + scopeQuery, {...POLL_READ, signal}),
+        getJSON('/usage/perf' + scopeQuery, {...POLL_READ, signal}),
+      ]).then(([usage, perf]) => ({scope, usage, perf})),
+      recentSnapshot(recentUrl(), polled && RECENT_PINNED, signal),
     ]);
     // 取数期间又发起了更新的一轮（例如刚切了区域），这批结果已经过期，
-    // 直接扔掉，交给排队的那一轮渲染，免得把旧区域的数字画上去。
+    // 丢弃过期结果，避免把旧区域的数字画上去。
     if(gen !== REFRESH_GEN) return;
     RUNTIME_SUMMARY = summary;
     setGatewayStatus(false);
@@ -223,8 +236,9 @@ async function refreshInner(gen, polled, recentOnly){
   const total = recent.total || 0;
   if(recent.history_reset){
     resetRecentHistory();
-    toast('日志已变化，已从最新记录重新搜索', 'info');
+    toast('分页记录已失效，已返回最新记录', 'info');
   }
+  RECENT_ANCHOR = recent.snapshot || '';
   RECENT_OLDER_CURSOR = recent.older_cursor || '';
   RECENT_PAGE = recent.page || 1;
   RECENT_TOTAL_PAGES = recent.total_pages || Math.max(1, Math.ceil(total / RECENT_LIMIT));
@@ -242,6 +256,8 @@ async function refreshInner(gen, polled, recentOnly){
   if(older) { older.hidden = !RECENT_OLDER_CURSOR; older.disabled = false; }
   const newer = document.getElementById('recentNewer');
   if(newer) { newer.hidden = !RECENT_HISTORY.length; newer.disabled = false; }
+  const live = document.getElementById('recentLive');
+  if(live) { live.hidden = !RECENT_PINNED; live.disabled = false; }
   const btnPrev = document.getElementById('btnRecentPrev');
   if(btnPrev) btnPrev.disabled = (RECENT_PAGE <= 1);
   const btnNext = document.getElementById('btnRecentNext');
@@ -376,6 +392,8 @@ const RECENT_FILTERS = {query: '', outcome: '', account: '', model: '', key: ''}
 let RECENT_SEARCH_TIMER;
 let RECENT_BEFORE = '';
 let RECENT_OLDER_CURSOR = '';
+let RECENT_ANCHOR = '';
+let RECENT_PINNED = false;
 const RECENT_HISTORY = [];
 // 三个过滤下拉的选项池：跨轮次累积。切到某个账号之后当前页只剩这一个账号，
 // 若每轮都按当前页重建选项，其它账号就会从下拉里消失、想切回去还得先清筛选。
@@ -394,11 +412,13 @@ function recentUrl(){
     url += '&' + (k === 'query' ? 'q' : k) + '=' + encodeURIComponent(RECENT_FILTERS[k]);
   });
   if(RECENT_BEFORE) url += '&before=' + encodeURIComponent(RECENT_BEFORE);
-  return url;
+  return url + '&snapshot=' + encodeURIComponent(RECENT_PINNED && RECENT_ANCHOR || 'latest');
 }
 
 function resetRecentHistory(){
   RECENT_BEFORE = RECENT_OLDER_CURSOR = '';
+  RECENT_ANCHOR = '';
+  RECENT_PINNED = false;
   RECENT_HISTORY.length = 0;
 }
 
@@ -423,6 +443,7 @@ function submitRecentSearch(explicit = false){
 }
 
 function reloadRecentResults(){
+  stopRuntimeRefresh();
   const result = document.getElementById('recent');
   if(result){
     result.setAttribute('aria-busy', 'true');
@@ -468,6 +489,13 @@ function openRecentHistory(older){
     RECENT_PAGE = previous.page;
   }
   RECENT_OLDER_CURSOR = '';
+  RECENT_PINNED = true;
+  reloadRecentResults();
+}
+
+function openRecentLive(){
+  resetRecentHistory();
+  RECENT_PAGE = 1;
   reloadRecentResults();
 }
 function fillRecentSelect(id, allLabel, items, current){
@@ -639,22 +667,19 @@ function updateRecentLimitButtons(){
 
 function setRecentLimit(n){
   RECENT_LIMIT = n;
-  RECENT_PAGE = 1;
   try { localStorage.setItem('WB_RECENT_LIMIT', String(n)); } catch(e){}
   updateRecentLimitButtons();
-  reloadRecentResults();
+  openRecentLive();
 }
 
 async function changeRecentPage(delta){
-  const next = RECENT_PAGE + delta;
-  if(next < 1 || next > RECENT_TOTAL_PAGES) return;
-  RECENT_PAGE = next;
-  await reloadRecentResults();
+  await gotoRecentPage(RECENT_PAGE + delta);
 }
 
 async function gotoRecentPage(p){
   if(p < 1 || p > RECENT_TOTAL_PAGES || p === RECENT_PAGE) return;
   RECENT_PAGE = p;
+  RECENT_PINNED = true;
   await reloadRecentResults();
 }
 

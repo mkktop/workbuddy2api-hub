@@ -6340,7 +6340,7 @@ def _count_usage_scan(state):
     return offset, None
 
 
-def _count_usage_rows_uncached(realm=None):
+def _count_usage_rows_uncached(realm=None, *, with_offset=False):
     """增量计数：把折叠推进到文件尾，返回 realm 对应的行数。
 
     状态按「本进程数到哪」记账（offset/tail/n/n_realm），每次调用只数新增
@@ -6367,9 +6367,8 @@ def _count_usage_rows_uncached(realm=None):
             # 之前的行数，任何情况下都不会更差。
             log("usage count failed: %s" % error)
             state.update({"offset": 0, "tail": b"", "n": 0, "n_realm": {}})
-        if not realm:
-            return n
-        return counts.get(realm, 0)
+        total = counts.get(realm, 0) if realm else n
+        return (total, offset) if with_offset else total
 
 
 # ---------------------------------------------------------------------------
@@ -6904,7 +6903,11 @@ def _recent_index_total(snap, realm):
     return snap["counts"].get(realm, 0)
 
 
-def _recent_index_page(snap, realm, page, limit):
+def _recent_index_row_total(snap, realm):
+    return snap["row_counts"].get(realm, 0) if realm else snap["rows"]
+
+
+def _recent_index_page(snap, realm, page, limit, row_total=None):
     """第 page 页的记录（新的在前）；None 表示索引答不了，调用方走老路。
 
     老实现的页 = 从尾部往回数第 (page-1)*limit+1 .. page*limit 条记录，切片
@@ -6917,10 +6920,9 @@ def _recent_index_page(snap, realm, page, limit):
         if realm not in snap["realms"]:
             return []                        # 一条也不匹配：老路也是空页
         col = 2 + snap["realms"].index(realm)
-        total_rows = snap["row_counts"].get(realm, 0)
     else:
         col = 1
-        total_rows = snap["rows"]
+    total_rows = _recent_index_row_total(snap, realm) if row_total is None else row_total
     target = page * limit
     k_hi = total_rows - (page - 1) * limit
     if k_hi < 1:
@@ -6995,7 +6997,7 @@ def _recent_index_read(start, realm, skip, take):
     return rows
 
 
-def _recent_backward_page(realm, page, limit):
+def _recent_backward_page(realm, page, limit, before=None):
     """老路：从尾部按 256KB 块往回读，凑够 page*limit 条再切片。
 
     页深越大读得越多（realm 过滤命中率低时要读回整个文件），所以索引可用时
@@ -7007,7 +7009,10 @@ def _recent_backward_page(realm, page, limit):
     chunk = 256 * 1024
     try:
         with _open_usage_or_file() as fh:
-            fh.seek(0, os.SEEK_END)
+            if before is None:
+                fh.seek(0, os.SEEK_END)
+            else:
+                fh.seek(before)
             pos = fh.tell()
             buf = b""
             while pos > 0 and len(matching) < target_count:
@@ -7071,6 +7076,30 @@ def _recent_search(query):
 def _recent_cursor(offset, identity):
     fingerprint = hashlib.sha256(repr((USAGE_LOG, offset, identity)).encode("utf-8")).hexdigest()[:16]
     return "%d.%s" % (offset, fingerprint)
+
+
+_RECENT_SNAPSHOT_KEY = os.urandom(32)
+
+
+def _recent_snapshot_token(anchor, identity, scope):
+    offset, _, _ = anchor
+    tail = _log_tail_signature(offset)
+    if tail is None or len(tail) != min(offset, _TAIL_SIGNATURE):
+        return None
+    # The two counts describe the same prefix as the offset. Including them
+    # lets indexed pages seek by row ordinal even after many later appends.
+    data = repr((USAGE_LOG, anchor, identity, scope, tail)).encode("utf-8")
+    signature = hashlib.blake2s(data, key=_RECENT_SNAPSHOT_KEY, digest_size=16).hexdigest()
+    return "%d.%d.%d.%s" % (*anchor, signature)
+
+
+def _recent_snapshot_anchor(token, size, identity, scope):
+    if not re.fullmatch(r"[0-9]{1,20}\.(?:-1|[0-9]{1,20})\.(?:-1|[0-9]{1,20})\.[0-9a-f]{32}", token):
+        return None
+    anchor = tuple(map(int, token.split(".")[:3]))
+    if anchor[0] <= size and _recent_snapshot_token(anchor, identity, scope) == token:
+        return anchor
+    return None
 
 
 def _recent_scan_filtered(realm, need, filters, search=None, before=None):
@@ -7228,7 +7257,7 @@ def _versioned_recent_reply(query_key, revision):
 
 
 def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=None,
-                 outcome=None, q=None, before=None):
+                 outcome=None, q=None, before=None, snapshot=None):
     """Paginated rows from the tail of the log (page 1 is latest).
 
     Reading backward in chunks keeps this in the millisecond range while
@@ -7241,6 +7270,7 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
     account / model / key / outcome / q 都在日志层过滤。多取一条命中确认还有下一页。
     响应里额外给出 scanned（检查过多少行）与 total_exact（total 是不是下界），
     撞扫描上限时 older_cursor 指向下一段，供面板继续查找更早的记录。
+    snapshot=latest 返回分页锚点，后续传入该锚点可在同一份日志前缀上翻页。
     """
     try:
         limit = max(1, int(limit))
@@ -7266,19 +7296,35 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
     total_exact = True
     older_cursor = None
     history_reset = False
-    if filters or search:
-        size, *identity = wb_usage_io.log_key(USAGE_LOG)
+    filtered = bool(filters or search)
+    if snapshot or filtered:
+        size, *identity = _usage_log_key()
+    anchor = None
+    if snapshot:
+        scope = (realm, limit, filters, query, _realm_inputs() if realm else None)
+        if snapshot != "latest":
+            anchor = _recent_snapshot_anchor(snapshot, size, identity, scope)
+            if anchor is None:
+                history_reset = True
+                page, before = 1, None
+    if filtered:
+        if snapshot and anchor is None:
+            anchor = (size, -1, -1)
+        end = anchor[0] if anchor is not None else size
         offset = None
         if before:
             if re.fullmatch(r"[0-9]{1,20}\.[0-9a-f]{16}", before):
                 candidate = int(before.split(".", 1)[0])
-                if 0 < candidate <= size and before == _recent_cursor(candidate, identity):
+                if 0 < candidate <= end and before == _recent_cursor(candidate, identity):
                     offset = candidate
             if offset is None:
                 history_reset = True
                 page = 1
+                if snapshot:
+                    anchor = (size, -1, -1)
         matches, scanned, truncated, older_offset = _recent_scan_filtered(
-            realm, page * limit + 1, filters, search, offset)
+            realm, page * limit + 1, filters, search,
+            offset if offset is not None else (anchor[0] if anchor is not None else None))
         if older_offset is not None:
             older_cursor = _recent_cursor(older_offset, identity)
         total = len(matches)
@@ -7289,19 +7335,34 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
         page_rows = matches[start_idx:start_idx + limit]
     else:
         index = _recent_index_ready(realm_filtered=bool(realm))
-        page_rows = None
-        if index is not None:
+        if anchor is not None:
+            end, total, row_total = anchor
+        elif index is not None:
             total = _recent_index_total(index, realm)
-            total_pages = max(1, (total + limit - 1) // limit) if total > 0 else 1
-            page = min(page, total_pages)
-            page_rows = _recent_index_page(index, realm, page, limit)
-            if page_rows is None:
-                index = None
-        if index is None:
+            end, row_total = index["size"], _recent_index_row_total(index, realm)
+        elif snapshot:
+            total, end = _count_usage_rows_uncached(realm, with_offset=True)
+            row_total = -1
+        else:
             total = count_usage_rows(realm)
-            total_pages = max(1, (total + limit - 1) // limit) if total > 0 else 1
-            page = min(page, total_pages)
-            page_rows = _recent_backward_page(realm, page, limit)
+            end, row_total = None, -1
+        if snapshot:
+            anchor = (end, total, row_total)
+        total_pages = max(1, (total + limit - 1) // limit)
+        page = min(page, total_pages)
+        page_rows = None
+        if index is not None and end <= index["size"] and row_total >= 0:
+            page_rows = _recent_index_page(index, realm, page, limit, row_total)
+        if page_rows is None:
+            if index is not None and not snapshot:
+                total = count_usage_rows(realm)
+                total_pages = max(1, (total + limit - 1) // limit)
+                page = min(page, total_pages)
+            page_rows = _recent_backward_page(realm, page, limit, end if snapshot else None)
+    next_snapshot = None
+    if snapshot:
+        next_snapshot = (snapshot if snapshot != "latest" and not history_reset
+                         else _recent_snapshot_token(anchor, identity, scope))
     # Equivalent-token cost per row at OpenRouter list prices, computed here
     # so every consumer of /usage/recent gets the same number. Each row is
     # priced against the version that was in force when it happened, and says
@@ -7351,6 +7412,7 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
         "filters": ({**filters, "q": str(q).strip()[:RECENT_QUERY_MAX]} if query else filters) or None,
         "scanned": scanned,
         "total_exact": total_exact,
+        **({"snapshot": next_snapshot} if next_snapshot else {}),
         **({"older_cursor": older_cursor} if older_cursor else {}),
         **({"history_reset": True} if history_reset else {}),
     }
@@ -24882,7 +24944,7 @@ class Handler(BaseHTTPRequestHandler):
             return ((query.get(name) or [""])[0] or "").strip() or None
         args = (limit, req_realm, page, _pick("account"), _pick("model"),
                 _pick("key"), _pick("outcome"), (_pick("q") or "")[:RECENT_QUERY_MAX],
-                (_pick("before") or "")[:64])
+                (_pick("before") or "")[:64], (_pick("snapshot") or "")[:96])
         if query.get("watch") == ["1"]:
             return self._json_panel(200, _versioned_recent_reply(
                 args, (query.get("rev") or [None])[0]))

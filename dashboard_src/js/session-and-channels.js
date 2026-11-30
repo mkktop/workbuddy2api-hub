@@ -251,6 +251,7 @@ function updateUI(){
   const miniMaxAccounts = document.getElementById('minimaxAccountsSection');
   if(miniMaxAccounts) miniMaxAccounts.hidden = view !== 'minimax';
   renderApiChannelAccounts(view);
+  refreshVisibleAccountResources(view);
   const caSection = document.getElementById("codeartsAccountsSection");
   if(caSection) caSection.style.display = view === 'codearts' ? '' : 'none';
 };
@@ -373,6 +374,7 @@ function syncRuntimeScope(){
 
 async function switchRuntimeRealm(realm){
   if(RUNTIME_REALM === realm || !runtimeRealmAvailable(realm)) return;
+  stopRuntimeRefresh();
   RUNTIME_REALM = realm;
   RECENT_PAGE = 1;
   resetRecentHistory();
@@ -716,8 +718,23 @@ function openCodeartsAuthUrl(){
   if(url) window.open(url, "_blank", "noopener,noreferrer");
 }
 
+const ACCOUNT_RESOURCE_CACHE = new Map();
+const ACCOUNT_RESOURCE_TTL = 5 * 60 * 1000;
+const accountResourceRefreshing = new Set();
+let providerAccountUsageReady = false;
+
+function providerAccounts(realm){
+  return (realm === 'minimax' ? window.MINIMAX_ACCOUNTS : window.API_CHANNEL_ACCOUNTS?.[realm]) || [];
+}
+
+function providerAccountResource(realm){
+  if(realm === 'minimax' || realm === 'zhipu') return 'quota';
+  return channelDefinition(realm)?.balance ? 'balance' : '';
+}
+
 function renderMiniMaxPlan(config, accounts){
-  if(!config || !document.getElementById('miniMaxAccountRows')) return;
+  const rows = document.getElementById('miniMaxAccountRows');
+  if(!config || !rows) return;
   window.MINIMAX_PLAN = config;
   window.MINIMAX_ACCOUNTS = accounts || [];
   const active = window.MINIMAX_ACCOUNTS.filter(a => a.enabled).length;
@@ -728,25 +745,70 @@ function renderMiniMaxPlan(config, accounts){
   if(disabled) disabled.textContent = channelEnabled('minimax') ? '待添加有效账号' : '已停用';
   document.getElementById('tabMiniMaxModels').textContent = config.models.length;
   document.getElementById('miniMaxAccountStatus').textContent =
-    window.MINIMAX_ACCOUNTS.length + ' 个套餐账号 · '
-    + window.MINIMAX_ACCOUNTS.filter(a => a.enabled).length + ' 个已启用 · '
+    window.MINIMAX_ACCOUNTS.length + ' 个套餐账号 · ' + active + ' 个已启用 · '
     + config.models.length + ' 个已启用模型';
-  document.getElementById('miniMaxAccountRows').innerHTML = window.MINIMAX_ACCOUNTS.map(account => {
-    const uid = esc(account.uid);
-    return '<div class="minimax-account-row" data-minimax-uid="' + uid + '">'
-      + '<div><b>' + esc(account.name) + '</b> · ' + (account.region === 'cn' ? '中国站' : '国际站')
-      + ' <span class="badge ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
-      + '<div class="sec-tools"><button type="button" class="sec mini" onclick="loadMiniMaxQuota(this)">查询额度</button>'
-      + '<button type="button" class="sec mini" onclick="editMiniMaxAccount(this.closest(\'[data-minimax-uid]\').dataset.minimaxUid)">编辑</button>'
-      + '<button type="button" class="sec mini" onclick="changeMiniMaxAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
-      + '<button type="button" class="sec mini" onclick="changeMiniMaxAccount(this, true)">删除</button></div>'
-      + '<p class="set-desc" role="status" hidden></p></div>';
-  }).join('');
+  renderProviderAccountCards(rows, 'minimax', window.MINIMAX_ACCOUNTS);
   window.updateUI();
+}
+
+function renderProviderAccountCards(rows, realm, accounts){
+  const regions = new Map(accounts.map(account => [account.uid, account.region]));
+  for(const [id, cached] of ACCOUNT_RESOURCE_CACHE){
+    if(cached.realm === realm && (!regions.has(cached.uid) || regions.get(cached.uid) !== cached.region)){
+      ACCOUNT_RESOURCE_CACHE.delete(id);
+    }
+  }
+  const fingerprint = JSON.stringify([realm, accounts]);
+  const resource = providerAccountResource(realm);
+  const quotaUrl = channelDefinition(realm)?.quota_url;
+  if(rows.dataset.accounts !== fingerprint){
+    rows.dataset.accounts = fingerprint;
+    rows.innerHTML = accounts.map(account =>
+      '<article class="provider-account-card" data-provider-account="' + esc(account.uid) + '" data-account-realm="' + esc(realm) + '">'
+      + '<div class="provider-account-head"><div class="provider-account-name"><h3>' + esc(account.name) + '</h3>'
+      + (account.region ? '<span class="badge">' + (account.region === 'cn' ? '中国站' : '国际站') + '</span>' : '')
+      + '<span class="badge st ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
+      + '<div class="sec-tools">'
+      + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
+      + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
+      + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button></div></div>'
+      + '<div class="provider-account-body"><div class="provider-account-usage"><h4>网关累计用量</h4>'
+      + '<dl><div><dt>请求</dt><dd data-account-metric="requests">—</dd></div>'
+      + '<div><dt>Token</dt><dd data-account-metric="total_tokens">—</dd></div>'
+      + '<div><dt>缓存命中率</dt><dd data-account-metric="cache">—</dd></div></dl></div>'
+      + (resource ? '<div class="provider-account-resource"><div class="provider-resource-head"><h4>'
+        + (resource === 'balance' ? '官方账户余额' : '官方套餐额度') + '</h4><div class="sec-tools">'
+        + (quotaUrl ? '<a class="sec mini" href="' + esc(quotaUrl) + '" target="_blank" rel="noopener noreferrer">官方用量页</a>' : '')
+        + '<button type="button" class="sec mini" data-account-refresh onclick="refreshProviderAccount(this)">'
+        + (resource === 'balance' ? '刷新余额' : '刷新额度') + '</button></div></div>'
+        + '<p class="set-desc" role="status"></p><div data-account-resource></div></div>' : '')
+      + '</div></article>'
+    ).join('') || '<div class="empty">尚未添加账号</div>';
+  }
+  for(const card of rows.querySelectorAll('[data-provider-account]')){
+    renderProviderAccountResource(card);
+  }
+  renderProviderAccountUsage();
+}
+
+function renderProviderAccountUsage(ready = false){
+  providerAccountUsageReady ||= ready;
+  if(!providerAccountUsageReady) return;
+  document.querySelectorAll('[data-provider-account]').forEach(card => {
+    const usage = USAGE_BY_ACCOUNT[card.dataset.providerAccount] || {};
+    card.querySelectorAll('[data-account-metric]').forEach(metric => {
+      const key = metric.dataset.accountMetric;
+      const value = key === 'cache'
+        ? pct(usage.prompt_tokens > 0 ? (usage.cached_tokens || 0) / usage.prompt_tokens * 100 : null)
+        : fmt(usage[key] || 0);
+      if(metric.textContent !== value) metric.textContent = value;
+    });
+  });
 }
 
 async function applyMiniMaxSettings(patch){
   const result = await postJSON('/settings/save', {minimax: patch});
+  if(patch.account?.api_key) ACCOUNT_RESOURCE_CACHE.delete('minimax:' + patch.account.uid);
   await refreshActiveRealm();
   renderMiniMaxPlan(result.minimax, result.minimax_accounts);
   if(window.VIEW_REALM === 'minimax') await loadModels();
@@ -788,14 +850,21 @@ async function saveMiniMaxAccount(event){
   }
 }
 
-async function changeMiniMaxAccount(button, remove){
-  const row = button.closest('[data-minimax-uid]');
-  const account = (window.MINIMAX_ACCOUNTS || []).find(a => a.uid === row.dataset.minimaxUid);
-  if(!account || (remove && !confirm('删除 MiniMax 账号「' + account.name + '」？'))) return;
+function editProviderAccount(button){
+  const {providerAccount, accountRealm} = button.closest('[data-provider-account]').dataset;
+  if(accountRealm === 'minimax') editMiniMaxAccount(providerAccount);
+  else editApiChannelAccount(providerAccount, accountRealm);
+}
+
+async function changeProviderAccount(button, remove){
+  const {providerAccount: uid, accountRealm: realm} = button.closest('[data-provider-account]').dataset;
+  const account = providerAccounts(realm).find(a => a.uid === uid);
+  if(!account || (remove && !confirm('删除账号「' + account.name + '」？'))) return;
   button.disabled = true;
   try{
-    await applyMiniMaxSettings({account: {uid: account.uid, ...(remove
-      ? {action: 'delete'} : {enabled: !account.enabled})}});
+    const patch = remove ? {uid, action: 'delete'} : {uid, enabled: !account.enabled};
+    if(realm === 'minimax') await applyMiniMaxSettings({account: patch});
+    else await updateApiChannelAccount(realm, patch);
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
   }finally{
@@ -803,22 +872,114 @@ async function changeMiniMaxAccount(button, remove){
   }
 }
 
-async function loadMiniMaxQuota(button){
-  const row = button.closest('[data-minimax-uid]');
-  const result = row.querySelector('[role="status"]');
-  result.hidden = false;
-  button.disabled = true;
-  result.textContent = '正在查询 MiniMax 套餐额度…';
-  try {
-    const data = await getJSON('/panel/minimax/quota?uid=' + encodeURIComponent(row.dataset.minimaxUid));
-    const percent = n => n == null ? '—' : n + '%';
-    result.textContent = data.windows.map(row => row.model + ' · 当前窗口剩余 ' +
-      percent(row.interval_percent) + ' · 本周剩余 ' + percent(row.weekly_percent)).join('\n') ||
-      'MiniMax 未返回套餐额度';
-  } catch(error) {
-    result.textContent = 'MiniMax 套餐额度查询失败: ' + error.message;
-  } finally {
-    button.disabled = false;
+function accountResourceMeter(label, value, detail = ''){
+  const known = Number.isFinite(value) && value >= 0 && value <= 100;
+  const title = esc(label);
+  return '<div class="provider-resource-meter"><span>' + title + '</span><strong>'
+    + (known ? value + '%' : '—') + '</strong>' + (known
+      ? '<progress aria-label="' + title + '" max="100" value="' + value + '"></progress>' : '')
+    + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>';
+}
+
+function providerResourceMarkup(realm, data){
+  if(!data) return '';
+  if(realm === 'minimax') return (data.windows || []).map(row =>
+    '<div class="provider-resource-window"><b>' + esc(row.model === 'general' ? '通用额度' : row.model)
+    + '</b><div>' + accountResourceMeter('当前窗口剩余', row.interval_percent)
+    + accountResourceMeter('本周剩余', row.weekly_percent) + '</div></div>').join('');
+  if(realm === 'zhipu'){
+    const labels = {five_hours: '5 小时窗口剩余', week: '本周剩余', month: '本月剩余'};
+    return '<div class="provider-resource-window"><div>' + (data.windows || []).map(row => {
+      const label = Object.hasOwn(labels, row.period) ? labels[row.period] : '剩余额度';
+      const name = row.kind === 'TIME_LIMIT' ? 'MCP · ' + label : label;
+      const detail = row.reset_at_ms ? '重置于 ' + new Date(row.reset_at_ms).toLocaleString() : '';
+      return accountResourceMeter(name, row.remaining_percent, detail);
+    }).join('') + '</div></div>';
+  }
+  return (data.balances || []).map(row =>
+    '<div class="provider-resource-window"><div><div><span class="set-desc">可用余额</span><br><b>'
+    + esc(row.total_balance) + ' ' + esc(row.currency) + '</b></div>'
+    + (row.granted_balance == null ? '' : '<div><span class="set-desc">赠金余额</span><br><b>' + esc(row.granted_balance) + '</b></div>')
+    + (row.topped_up_balance == null ? '' : '<div><span class="set-desc">充值余额</span><br><b>' + esc(row.topped_up_balance) + '</b></div>')
+    + '</div></div>').join('');
+}
+
+function renderProviderAccountResource(card){
+  const status = card.querySelector('[role="status"]');
+  if(!status) return;
+  const {providerAccount, accountRealm} = card.dataset;
+  const state = ACCOUNT_RESOURCE_CACHE.get(accountRealm + ':' + providerAccount);
+  const button = card.querySelector('[data-account-refresh]');
+  const body = card.querySelector('[data-account-resource]');
+  button.disabled = !!state?.pending;
+  const updated = state?.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : '';
+  const data = state?.data;
+  const hasValues = !!(data?.windows?.length || data?.balances?.length);
+  status.textContent = state?.pending ? '正在查询…'
+    : state?.failed ? (updated ? '刷新失败 · 上次更新 ' + updated : '查询暂未成功，可手动刷新。')
+    : updated ? (hasValues || data?.is_available === false
+      ? '更新于 ' + updated + (data.is_available === false ? ' · 余额不足' : '') : '官方接口未返回数据。')
+    : '尚未查询。';
+  const markup = providerResourceMarkup(accountRealm, data);
+  if(body.dataset.markup !== markup){
+    body.dataset.markup = markup;
+    body.innerHTML = markup;
+  }
+}
+
+function updateProviderResourceCard(realm, uid){
+  const cards = document.querySelectorAll('[data-provider-account]');
+  for(const card of cards){
+    if(card.dataset.accountRealm === realm && card.dataset.providerAccount === uid){
+      renderProviderAccountResource(card);
+      break;
+    }
+  }
+}
+
+async function fetchProviderAccountResource(realm, account, force = false){
+  const {uid, region} = account;
+  const id = realm + ':' + uid;
+  const previous = ACCOUNT_RESOURCE_CACHE.get(id);
+  if(previous?.pending || (!force && previous && Date.now() - previous.at < ACCOUNT_RESOURCE_TTL)) return;
+  const state = {...previous, uid, region, realm, pending: true, at: Date.now()};
+  ACCOUNT_RESOURCE_CACHE.set(id, state);
+  updateProviderResourceCard(realm, uid);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try{
+    const url = realm === 'minimax' ? '/panel/minimax/quota?uid=' + encodeURIComponent(uid)
+      : '/panel/channel-balance?' + new URLSearchParams({channel: realm, uid});
+    state.data = await getJSON(url, {signal: controller.signal});
+    state.updatedAt = Date.now();
+    state.failed = false;
+  }catch(error){
+    state.failed = true;
+  }finally{
+    clearTimeout(timeout);
+    state.pending = false;
+    if(ACCOUNT_RESOURCE_CACHE.get(id) === state) updateProviderResourceCard(realm, uid);
+  }
+}
+
+function refreshProviderAccount(button){
+  const {providerAccount: uid, accountRealm: realm} = button.closest('[data-provider-account]').dataset;
+  const account = providerAccounts(realm).find(a => a.uid === uid);
+  if(account) return fetchProviderAccountResource(realm, account, true);
+}
+
+async function refreshVisibleAccountResources(realm){
+  const visible = () => PANEL_READY && !document.hidden && currentMainTab === 'accounts'
+    && window.VIEW_REALM === realm && channelEnabled(realm);
+  if(!providerAccountResource(realm) || !visible() || accountResourceRefreshing.has(realm)) return;
+  accountResourceRefreshing.add(realm);
+  try{
+    for(const account of providerAccounts(realm)){
+      if(!visible()) break;
+      if(account.enabled && providerAccounts(realm).includes(account)) await fetchProviderAccountResource(realm, account);
+    }
+  }finally{
+    accountResourceRefreshing.delete(realm);
   }
 }
 
@@ -836,7 +997,7 @@ async function toggleMiniMaxModel(button){
   }
 }
 
-function renderApiChannelAccounts(realm, force = false){
+function renderApiChannelAccounts(realm){
   for(const channel of API_TEXT_CHANNELS){
     const accounts = window.API_CHANNEL_ACCOUNTS?.[channel] || [];
     const count = document.getElementById('tab' + channelDefinition(channel).control + 'Accounts');
@@ -846,7 +1007,6 @@ function renderApiChannelAccounts(realm, force = false){
   if(!section) return;
   const channel = channelDefinition(realm);
   section.hidden = channel?.adapter !== 'api_key';
-  if(!force && section.dataset.channel === realm) return;
   section.dataset.channel = realm;
   const form = document.getElementById('apiChannelAccountForm');
   if(form?.dataset.channel && form.dataset.channel !== realm){
@@ -856,24 +1016,13 @@ function renderApiChannelAccounts(realm, force = false){
   if(section.hidden) return;
   document.getElementById('apiChannelAccountTitle').textContent = realmLabel(realm) + ' 账号';
   document.getElementById('apiChannelAccountHelp').textContent = channel.account_help;
-  const quota = document.getElementById('apiChannelQuotaLink');
-  quota.hidden = !channel.quota_url;
-  if(channel.quota_url) quota.href = channel.quota_url;
   const accounts = window.API_CHANNEL_ACCOUNTS?.[realm] || [];
-  document.getElementById('apiChannelAccountRows').innerHTML = accounts.map(account => {
-    const state = account.enabled ? '<span class="badge ok">已启用</span>' : '<span class="badge off">已停用</span>';
-    return '<div class="minimax-account-row" data-api-channel-uid="' + esc(account.uid) + '">'
-      + '<div><b>' + esc(account.name) + '</b> ' + state + '</div><div class="sec-tools">'
-      + (channel.balance ? '<button type="button" class="sec mini" onclick="loadApiChannelBalance(this)">查询余额</button>' : '')
-      + '<button type="button" class="sec mini" onclick="editApiChannelAccount(this.closest(\'[data-api-channel-uid]\').dataset.apiChannelUid)">编辑</button>'
-      + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
-      + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, true)">删除</button></div>'
-      + '<p class="set-desc" role="status" hidden></p></div>';
-  }).join('') || '<p class="set-desc">尚未添加账号</p>';
+  document.getElementById('apiChannelAccountStatus').textContent =
+    accounts.length + ' 个账号 · ' + accounts.filter(a => a.enabled).length + ' 个已启用';
+  renderProviderAccountCards(document.getElementById('apiChannelAccountRows'), realm, accounts);
 }
 
-function editApiChannelAccount(uid = ''){
-  const channel = window.VIEW_REALM;
+function editApiChannelAccount(uid = '', channel = window.VIEW_REALM){
   const account = (window.API_CHANNEL_ACCOUNTS?.[channel] || []).find(row => row.uid === uid);
   const form = document.getElementById('apiChannelAccountForm');
   form.dataset.channel = channel;
@@ -889,8 +1038,9 @@ function editApiChannelAccount(uid = ''){
 
 async function updateApiChannelAccount(channel, account){
   const data = await postJSON('/settings/save', {api_channel_account: {channel, account}});
+  if(account.api_key || account.action === 'delete') ACCOUNT_RESOURCE_CACHE.delete(channel + ':' + account.uid);
   window.API_CHANNEL_ACCOUNTS = {...window.API_CHANNEL_ACCOUNTS, ...data.api_channel_accounts};
-  renderApiChannelAccounts(window.VIEW_REALM, true);
+  window.updateUI();
   await refreshActiveRealm();
   if(window.VIEW_REALM === channel) await loadModels();
   if(typeof loadAgents === 'function') loadAgents();
@@ -910,39 +1060,6 @@ async function saveApiChannelAccount(event){
     toast('账号已保存', 'ok');
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
-  }finally{
-    button.disabled = false;
-  }
-}
-
-async function changeApiChannelAccount(button, remove){
-  const channel = window.VIEW_REALM;
-  const uid = button.closest('[data-api-channel-uid]').dataset.apiChannelUid;
-  const account = (window.API_CHANNEL_ACCOUNTS?.[channel] || []).find(row => row.uid === uid);
-  if(!account || (remove && !confirm('删除此账号？'))) return;
-  button.disabled = true;
-  try{
-    await updateApiChannelAccount(channel, remove ? {uid, action: 'delete'} : {uid, enabled: !account.enabled});
-  }catch(error){
-    toast('保存失败: ' + error.message, 'bad');
-  }finally{
-    button.disabled = false;
-  }
-}
-
-async function loadApiChannelBalance(button){
-  const row = button.closest('[data-api-channel-uid]');
-  const status = row.querySelector('[role="status"]');
-  button.disabled = true;
-  status.hidden = false;
-  status.textContent = '查询中…';
-  try{
-    const query = new URLSearchParams({channel: window.VIEW_REALM, uid: row.dataset.apiChannelUid});
-    const data = await getJSON('/panel/channel-balance?' + query);
-    const amounts = (data.balances || []).map(balance => balance.currency + ' ' + balance.total_balance);
-    status.textContent = amounts.join(' · ') || '暂无余额数据';
-  }catch(error){
-    status.textContent = '查询余额失败：' + error.message;
   }finally{
     button.disabled = false;
   }

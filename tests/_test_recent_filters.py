@@ -205,12 +205,14 @@ fixture = [row(i, "acct-a", "model-z", "key-1", "failed", message="顺序" + "z"
            for i in range(240)]
 write_rows(fixture)
 with patch.object(P, "RECENT_FILTER_SCAN_ROWS", 93):
-    recent = P.recent_usage(limit=100, q="model-z")
+    recent = P.recent_usage(limit=100, q="model-z", snapshot="latest")
     check("一段扫描到上限就返回下一段游标", recent["scanned"] == 93 and recent.get("older_cursor"))
     with open(P.USAGE_LOG, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(row(300, "acct-a", "model-z", "key-1", "completed")) + "\n")
-    earlier = P.recent_usage(limit=100, q="model-z", before=recent["older_cursor"])
-    oldest = P.recent_usage(limit=100, q="model-z", before=earlier["older_cursor"])
+    earlier = P.recent_usage(limit=100, q="model-z", before=recent["older_cursor"],
+                             snapshot=recent["snapshot"])
+    oldest = P.recent_usage(limit=100, q="model-z", before=earlier["older_cursor"],
+                            snapshot=recent["snapshot"])
     got = [r["at"] for result in (recent, earlier, oldest) for r in result["rows"]]
     check("多段搜索跨块且在追加后仍不漏读、不重复", got == [r["at"] for r in reversed(fixture)])
     check("读至最早一行后不再提供续查", not oldest.get("older_cursor") and oldest["total_exact"])
@@ -224,6 +226,26 @@ watch = P._versioned_recent_reply(args, None)
 check("watch 搜索同样使用相同的页码与筛选条件", watch["rows"][0]["at"] == ROWS[1]["at"])
 check("同一份搜索用修订号轮询无需再传整页",
       P._versioned_recent_reply(args, watch["revision"]) == {"revision": watch["revision"], "unchanged": True})
+
+# Page two contains the rows that followed the displayed first page even
+# if a matching entry arrived before the click.
+query = dict(limit=2, realm="intl", q="model-1")
+first = P.recent_usage(**query, snapshot="latest")
+expected = P.recent_usage(**query, page=2)
+with open(P.USAGE_LOG, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(row(301, "acct-a", "model-1", "key-1", "completed")) + "\n")
+pinned = P.recent_usage(**query, page=2, snapshot=first["snapshot"])
+check("搜寻翻到第二页时没有因日志追加而重复第一条",
+      pinned["rows"] == expected["rows"] and
+      not set(r["at"] for r in pinned["rows"]).intersection(r["at"] for r in first["rows"]))
+check("实时首屏可看到追加的新请求", P.recent_usage(**query, snapshot="latest")["rows"][0]["at"] == 1700000301)
+
+# Same inode, regrown beyond the old offset: the signature must reject it.
+write_rows([row(400 + i, "acct-a", "model-1", "key-1", "completed", message="x" * 300)
+            for i in range(30)])
+reset = P.recent_usage(**query, page=2, snapshot=first["snapshot"])
+check("原文件重写后旧快照失效并返回最新一页",
+      reset.get("history_reset") and reset["page"] == 1 and reset["rows"][0]["at"] == 1700000429)
 
 shutil.rmtree(_TMP, ignore_errors=True)
 print("\n  %d passed, %d failed (recent request filters)" % (PASS, FAIL))

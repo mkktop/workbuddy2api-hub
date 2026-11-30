@@ -1724,11 +1724,11 @@ function switchMainTab(tab, {initial = false} = {}){
   if(tab === 'runtime'){
     renderConsoleUsageChart(CONSOLE_INSIGHT_ROWS);
     refresh();
-    if(channelEnabled('codearts')) loadCodeartsOverview();
   }
   if(tab === 'accounts' || tab === 'gateway' || tab === 'agents') updateUI();
   if(tab === 'gateway'){ loadModels(); loadAgentModelSelection(); }
-  if(tab === 'accounts' && window.VIEW_REALM === 'codearts') loadCodeartsOverview();
+  if(channelEnabled('codearts') && (tab === 'overview' || tab === 'runtime'
+    || (tab === 'accounts' && window.VIEW_REALM === 'codearts'))) loadCodeartsOverview();
   if(tab === 'tasks'){ loadGrowthTasks(); loadActivityBoard(); loadSchedulerStatus(); }
   if(tab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
   if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
@@ -2001,5 +2001,4 @@ function loadExternalApiPage(){
 let AGENTS_DATA = null;
 let AGENT_MODELS = [];
 let AGENT_KEYS = [];
-let AGENTS_LOADING = false;
 

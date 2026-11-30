@@ -578,13 +578,16 @@ class ModelGatewayTest(unittest.TestCase):
                                       extra_headers=panel)[0], 200)
         self.assertNotIn(keys["deepseek"], json.dumps(self.request("/settings", extra_headers=panel)[1]))
         self.assertEqual(self.request("/panel/deepseek/balance?uid=" + ids["deepseek"])[0], 401)
+        zhipu_quota_path = "/panel/channel-balance?channel=zhipu&uid=" + ids["zhipu"]
+        self.assertEqual(self.request(zhipu_quota_path)[0], 401)
 
         calls = []
 
         def official(req, timeout):
             url = req.full_url
             channel = "deepseek" if "deepseek.com" in url else "zhipu"
-            self.assertEqual(req.get_header("Authorization"), "Bearer " + keys[channel])
+            auth_prefix = "" if url == wb_api_channels.ZHIPU_QUOTA_URL else "Bearer "
+            self.assertEqual(req.get_header("Authorization"), auth_prefix + keys[channel])
             payload = json.loads(req.data) if req.data else None
             calls.append((url, payload))
             if url.endswith("/models"):
@@ -592,7 +595,16 @@ class ModelGatewayTest(unittest.TestCase):
                                     "max_output_tokens": 393216, "input_modalities": ["text", "image"],
                                     "effort": {"supported_levels": ["low", "high", "max"], "default_level": "high"}}]}
             elif url.endswith("/user/balance"):
-                packet = {"is_available": True, "balance_infos": [{"currency": "CNY", "total_balance": "12.00"}]}
+                packet = {"is_available": True, "balance_infos": [
+                    {"currency": "CNY", "total_balance": "12.00", "granted_balance": "2.00",
+                     "topped_up_balance": "10.00"}]}
+            elif url == wb_api_channels.ZHIPU_QUOTA_URL:
+                self.assertEqual(req.get_method(), "GET")
+                packet = {"success": True, "data": {"limits": [
+                    {"type": "TOKENS_LIMIT", "unit": 3, "number": 5, "percentage": 12, "nextResetTime": 1796038843179},
+                    {"type": "CREDIT_LIMIT", "unit": 6, "number": 1, "percentage": 100},
+                    {"type": "TIME_LIMIT", "unit": 5, "number": 1, "remaining": 811, "usage": 1000},
+                ]}}
             else:
                 transcript = [
                     {"id": "chatcmpl-test", "model": payload["model"], "choices": [
@@ -635,11 +647,19 @@ class ModelGatewayTest(unittest.TestCase):
                 "model": glm, "input": "ping", "reasoning": {"effort": "low"}, "stream": True})
             self.assertEqual(status, 200)
             self.assertIn("response.reasoning_summary_text.delta", result)
+            balance = {"is_available": True, "balances": [
+                {"currency": "CNY", "total_balance": "12.00", "granted_balance": "2.00",
+                 "topped_up_balance": "10.00"}]}
             self.assertEqual(self.request("/panel/deepseek/balance?uid=" + ids["deepseek"], extra_headers=panel),
-                             (200, {"is_available": True, "balances": [{"currency": "CNY", "total_balance": "12.00"}]}))
+                             (200, balance))
             self.assertEqual(self.request("/panel/channel-balance?channel=deepseek&uid=" + ids["deepseek"],
                                           extra_headers=panel),
-                             (200, {"is_available": True, "balances": [{"currency": "CNY", "total_balance": "12.00"}]}))
+                             (200, balance))
+            self.assertEqual(self.request(zhipu_quota_path, extra_headers=panel), (200, {"windows": [
+                {"kind": "TOKENS_LIMIT", "period": "five_hours", "remaining_percent": 88, "reset_at_ms": 1796038843179},
+                {"kind": "CREDIT_LIMIT", "period": "week", "remaining_percent": 0, "reset_at_ms": None},
+                {"kind": "TIME_LIMIT", "period": "month", "remaining_percent": 81.1, "reset_at_ms": None},
+            ]}))
             with patch.object(gateway.agents_module(), "integrate", return_value={}) as integrate:
                 status, result = self.request("/agents/apply", {
                     "base_url": "http://127.0.0.1:8788/v1", "client": "dsh", "key_id": "multi-key",
@@ -695,6 +715,33 @@ class ModelGatewayTest(unittest.TestCase):
         with open(gateway.USAGE_LOG, encoding="utf-8") as rows:
             row = json.loads(rows.readline())
         self.assertEqual((row["route_id"], row["realm"]), ("wb-intl", "intl"))
+
+    def test_enable_codearts_and_bind_key_in_one_save(self):
+        original = settings.load(ACCOUNTS)
+        self.addCleanup(settings.save, ACCOUNTS, original)
+        settings.set_channel_states(ACCOUNTS, {"codearts": False})
+        path = Path(settings.settings_path(ACCOUNTS))
+        before = path.read_bytes()
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        draft = {"api_keys": [{"key": "codearts-fixture", "realm": "codearts"}],
+                 "deleted_api_key_ids": []}
+        status, _ = self.request("/settings/save", {**draft, "channels": {"cn": False}},
+                                 extra_headers=panel)
+        self.assertEqual(status, 400)
+        self.assertEqual(path.read_bytes(), before)
+        status, view = self.request("/settings/save", {**draft, "channels": {"codearts": True}},
+                                    extra_headers=panel)
+        self.assertEqual(status, 200, view)
+        self.assertTrue(view["channels"]["codearts"])
+        bound = next(key for key in settings.api_keys(ACCOUNTS) if key["key"] == "codearts-fixture")
+        status, view = self.request("/settings/save", {
+            "channels": {"codearts": False}, "api_keys": [{"id": bound["id"], "name": "Paused"}],
+            "deleted_api_key_ids": [],
+        }, extra_headers=panel)
+        self.assertEqual(status, 200, view)
+        self.assertFalse(view["channels"]["codearts"])
+        self.assertTrue(any(key["realm"] == "codearts" and key["name"] == "Paused"
+                            for key in settings.api_keys(ACCOUNTS)))
 
 
 if __name__ == "__main__":

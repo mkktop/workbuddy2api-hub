@@ -2399,6 +2399,24 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '中国站': 'China',
     '国际站': 'Global',
     'MiniMax 套餐 Key': 'MiniMax Subscription Key',
+    'MiniMax 套餐账号': 'MiniMax subscription accounts',
+    '网关累计用量': 'Gateway lifetime usage',
+    '官方套餐额度': 'Official plan quota',
+    '刷新额度': 'Refresh quota',
+    '通用额度': 'Shared quota',
+    '刷新失败 · 上次更新': 'Refresh failed · Last updated',
+    '官方账户余额': 'Official account balance',
+    '官方用量页': 'Official usage page',
+    '刷新余额': 'Refresh balance',
+    '尚未查询。': 'Waiting for the first check.',
+    '正在查询…': 'Checking…',
+    '查询暂未成功，可手动刷新。': 'Could not load data. Use Refresh to retry.',
+    '官方接口未返回数据。': 'The provider returned no data.',
+    '5 小时窗口剩余': '5-hour window remaining',
+    '本月剩余': 'Monthly remaining',
+    '重置于': 'Resets at',
+    '赠金余额': 'Granted balance',
+    '充值余额': 'Topped-up balance',
     '套餐文本模型 ID（逗号分隔）': 'Subscription text model IDs (comma-separated)',
     '启用 MiniMax 出口': 'Enable MiniMax route',
     '查询套餐额度': 'Check subscription quota',
@@ -3974,6 +3992,25 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "中国站": "中國站",
     "国际站": "國際站",
     "MiniMax 套餐 Key": "MiniMax 方案 Key",
+    "MiniMax 套餐账号": "MiniMax 方案帳號",
+    "网关累计用量": "閘道累計用量",
+    "官方套餐额度": "官方方案額度",
+    "刷新额度": "重新整理額度",
+    "通用额度": "通用額度",
+    "更新于": "更新於",
+    "刷新失败 · 上次更新": "重新整理失敗 · 上次更新",
+    "官方账户余额": "官方帳戶餘額",
+    "官方用量页": "官方用量頁",
+    "刷新余额": "重新整理餘額",
+    "尚未查询。": "尚未查詢。",
+    "正在查询…": "正在查詢…",
+    "查询暂未成功，可手动刷新。": "暫時無法查詢，可手動重新整理。",
+    "官方接口未返回数据。": "官方 API 未回傳資料。",
+    "5 小时窗口剩余": "5 小時時段剩餘",
+    "本月剩余": "本月剩餘",
+    "重置于": "重設於",
+    "赠金余额": "贈金餘額",
+    "充值余额": "儲值餘額",
     "套餐文本模型 ID（逗号分隔）": "方案文字模型 ID（以逗號分隔）",
     "启用 MiniMax 出口": "啟用 MiniMax 出口",
     "查询套餐额度": "查詢方案額度",
@@ -6694,10 +6731,40 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .rea
 .realm-badge-minimax{color:var(--think);font-weight:700}
 #tabMiniMax[hidden],#minimaxAccountsSection[hidden],
 #tabMiniMax .badge[hidden],.realm-switch button[hidden],.realm-card[hidden],#apiChannelAccountsSection[hidden]{display:none}
-.minimax-account-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}
-.minimax-account-form[hidden]{display:none}
-.minimax-account-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
-.minimax-account-row p{width:100%;margin:0;white-space:pre-line}
+.provider-account-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}
+.provider-account-form .set-desc{flex-basis:100%;margin:0}
+.provider-account-form[hidden]{display:none}
+:is(#minimaxAccountsSection,#apiChannelAccountsSection) .sec-head{align-items:baseline;flex-wrap:wrap;gap:6px 16px}
+:is(#miniMaxAccountStatus,#apiChannelAccountStatus){margin:0}
+.provider-account-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));gap:12px}
+.provider-account-card{min-width:0;container-type:inline-size;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel)}
+.provider-account-head,.provider-account-name,.provider-resource-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.provider-account-head,.provider-resource-head{justify-content:space-between}
+.provider-account-head{padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel2);border-radius:var(--radius-card) var(--radius-card) 0 0}
+.provider-account-name{min-width:0}
+.provider-account-name h3{margin:0;font-size:14px;overflow-wrap:anywhere}
+.provider-account-body{display:grid}
+.provider-account-body h4{margin:0;font-size:12px}
+.provider-account-usage,.provider-account-resource{min-width:0;padding:12px 14px}
+.provider-account-resource{border-top:1px solid var(--line)}
+.provider-account-usage dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.provider-account-usage dt,.provider-resource-meter span{color:var(--dim);font-size:11px}
+.provider-account-usage dd{margin:4px 0 0;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.provider-account-resource [role="status"]{margin:5px 0 0}
+.provider-resource-window{margin-top:10px}
+.provider-resource-window b{display:block;font-size:12px;margin-bottom:4px;overflow-wrap:anywhere}
+.provider-resource-window>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px 14px}
+.provider-resource-meter{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 6px}
+.provider-resource-meter small{grid-column:1/-1;color:var(--dim);font-size:11px}
+.provider-resource-meter strong{font-size:12px;font-variant-numeric:tabular-nums}
+.provider-resource-meter progress{grid-column:1/-1;width:100%;height:6px;appearance:none;overflow:hidden;border:0;border-radius:var(--radius-pill);background:var(--panel2);accent-color:var(--chart-bar)}
+.provider-resource-meter progress::-webkit-progress-bar{background:var(--panel2)}
+.provider-resource-meter progress::-webkit-progress-value{background:var(--chart-bar);border-radius:var(--radius-pill)}
+.provider-resource-meter progress::-moz-progress-bar{background:var(--chart-bar);border-radius:var(--radius-pill)}
+@container (min-width:580px){
+  .provider-account-body{grid-template-columns:minmax(210px,1fr) minmax(0,1.45fr)}
+  .provider-account-resource{border-top:0;border-left:1px solid var(--line)}
+}
 .channel-settings-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .channel-setting{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-control);cursor:pointer}
 .channel-setting:has(input:checked){background:var(--panel2);border-color:var(--line-hover)}
@@ -7180,6 +7247,7 @@ footer:has(#logfile:empty){display:none}
     <div id="recentPagination" class="pager">
       <div id="recentPageInfo">第 1 / 1 页 · 共 0 条记录</div>
       <div class="pager-btns">
+        <button type="button" class="sec mini" id="recentLive" onclick="openRecentLive()" hidden>返回实时记录</button>
         <button type="button" class="sec mini" id="recentNewer" onclick="openRecentHistory(false)" hidden>返回较新记录</button>
         <button class="sec mini" id="btnRecentPrev" onclick="changeRecentPage(-1)">上一页</button>
         <div id="recentPageButtons" class="pager-btns"></div>
@@ -7292,28 +7360,30 @@ footer:has(#logfile:empty){display:none}
   <section id="minimaxAccountsSection" hidden>
     <div class="sec-head">
       <h2>MiniMax 套餐账号</h2>
+      <p class="set-desc" id="miniMaxAccountStatus"></p>
     </div>
-    <p class="set-desc" id="miniMaxAccountStatus"></p>
-    <form id="miniMaxAccountForm" class="minimax-account-form" onsubmit="saveMiniMaxAccount(event)" hidden>
+    <form id="miniMaxAccountForm" class="provider-account-form" onsubmit="saveMiniMaxAccount(event)" hidden>
       <label class="field"><span class="field-label">账号名称</span><input id="miniMaxAccountName" maxlength="80"></label>
       <label class="field"><span class="field-label">站点</span><select id="miniMaxRegion"><option value="cn">中国站</option><option value="global">国际站</option></select></label>
       <label class="field"><span class="field-label">套餐 Key</span><input id="miniMaxPlanKey" type="password" autocomplete="new-password" placeholder="sk-cp-…"></label>
       <button type="submit" class="primary">保存账号</button>
       <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
     </form>
-    <div id="miniMaxAccountRows"></div>
+    <div id="miniMaxAccountRows" class="provider-account-cards"></div>
   </section>
   <section id="apiChannelAccountsSection" hidden>
-    <div class="sec-head"><h2 id="apiChannelAccountTitle">API 账号</h2></div>
-    <p id="apiChannelAccountHelp" class="set-desc"></p>
-    <form id="apiChannelAccountForm" class="minimax-account-form" onsubmit="saveApiChannelAccount(event)" hidden>
+    <div class="sec-head">
+      <h2 id="apiChannelAccountTitle">API 账号</h2>
+      <p id="apiChannelAccountStatus" class="set-desc"></p>
+    </div>
+    <form id="apiChannelAccountForm" class="provider-account-form" onsubmit="saveApiChannelAccount(event)" hidden>
+      <p id="apiChannelAccountHelp" class="set-desc"></p>
       <label class="field"><span class="field-label">账号名称</span><input id="apiChannelAccountName" maxlength="80"></label>
       <label class="field"><span class="field-label">上游 API Key</span><input id="apiChannelAccountKey" type="password" autocomplete="new-password" maxlength="512"></label>
       <button type="submit" class="primary">保存账号</button>
       <button type="button" class="sec" onclick="this.form.reset(); this.form.hidden=true">取消</button>
     </form>
-    <div id="apiChannelAccountRows"></div>
-    <a id="apiChannelQuotaLink" target="_blank" rel="noopener noreferrer" hidden>查看套餐额度</a>
+    <div id="apiChannelAccountRows" class="provider-account-cards"></div>
   </section>
   <!-- CodeArts 视图：账号池由本进程直接管理。 -->
   <section id="codeartsAccountsSection" style="display:none">
@@ -10196,6 +10266,7 @@ function updateUI(){
   const miniMaxAccounts = document.getElementById('minimaxAccountsSection');
   if(miniMaxAccounts) miniMaxAccounts.hidden = view !== 'minimax';
   renderApiChannelAccounts(view);
+  refreshVisibleAccountResources(view);
   const caSection = document.getElementById("codeartsAccountsSection");
   if(caSection) caSection.style.display = view === 'codearts' ? '' : 'none';
 };
@@ -10318,6 +10389,7 @@ function syncRuntimeScope(){
 
 async function switchRuntimeRealm(realm){
   if(RUNTIME_REALM === realm || !runtimeRealmAvailable(realm)) return;
+  stopRuntimeRefresh();
   RUNTIME_REALM = realm;
   RECENT_PAGE = 1;
   resetRecentHistory();
@@ -10661,8 +10733,23 @@ function openCodeartsAuthUrl(){
   if(url) window.open(url, "_blank", "noopener,noreferrer");
 }
 
+const ACCOUNT_RESOURCE_CACHE = new Map();
+const ACCOUNT_RESOURCE_TTL = 5 * 60 * 1000;
+const accountResourceRefreshing = new Set();
+let providerAccountUsageReady = false;
+
+function providerAccounts(realm){
+  return (realm === 'minimax' ? window.MINIMAX_ACCOUNTS : window.API_CHANNEL_ACCOUNTS?.[realm]) || [];
+}
+
+function providerAccountResource(realm){
+  if(realm === 'minimax' || realm === 'zhipu') return 'quota';
+  return channelDefinition(realm)?.balance ? 'balance' : '';
+}
+
 function renderMiniMaxPlan(config, accounts){
-  if(!config || !document.getElementById('miniMaxAccountRows')) return;
+  const rows = document.getElementById('miniMaxAccountRows');
+  if(!config || !rows) return;
   window.MINIMAX_PLAN = config;
   window.MINIMAX_ACCOUNTS = accounts || [];
   const active = window.MINIMAX_ACCOUNTS.filter(a => a.enabled).length;
@@ -10673,25 +10760,70 @@ function renderMiniMaxPlan(config, accounts){
   if(disabled) disabled.textContent = channelEnabled('minimax') ? '待添加有效账号' : '已停用';
   document.getElementById('tabMiniMaxModels').textContent = config.models.length;
   document.getElementById('miniMaxAccountStatus').textContent =
-    window.MINIMAX_ACCOUNTS.length + ' 个套餐账号 · '
-    + window.MINIMAX_ACCOUNTS.filter(a => a.enabled).length + ' 个已启用 · '
+    window.MINIMAX_ACCOUNTS.length + ' 个套餐账号 · ' + active + ' 个已启用 · '
     + config.models.length + ' 个已启用模型';
-  document.getElementById('miniMaxAccountRows').innerHTML = window.MINIMAX_ACCOUNTS.map(account => {
-    const uid = esc(account.uid);
-    return '<div class="minimax-account-row" data-minimax-uid="' + uid + '">'
-      + '<div><b>' + esc(account.name) + '</b> · ' + (account.region === 'cn' ? '中国站' : '国际站')
-      + ' <span class="badge ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
-      + '<div class="sec-tools"><button type="button" class="sec mini" onclick="loadMiniMaxQuota(this)">查询额度</button>'
-      + '<button type="button" class="sec mini" onclick="editMiniMaxAccount(this.closest(\'[data-minimax-uid]\').dataset.minimaxUid)">编辑</button>'
-      + '<button type="button" class="sec mini" onclick="changeMiniMaxAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
-      + '<button type="button" class="sec mini" onclick="changeMiniMaxAccount(this, true)">删除</button></div>'
-      + '<p class="set-desc" role="status" hidden></p></div>';
-  }).join('');
+  renderProviderAccountCards(rows, 'minimax', window.MINIMAX_ACCOUNTS);
   window.updateUI();
+}
+
+function renderProviderAccountCards(rows, realm, accounts){
+  const regions = new Map(accounts.map(account => [account.uid, account.region]));
+  for(const [id, cached] of ACCOUNT_RESOURCE_CACHE){
+    if(cached.realm === realm && (!regions.has(cached.uid) || regions.get(cached.uid) !== cached.region)){
+      ACCOUNT_RESOURCE_CACHE.delete(id);
+    }
+  }
+  const fingerprint = JSON.stringify([realm, accounts]);
+  const resource = providerAccountResource(realm);
+  const quotaUrl = channelDefinition(realm)?.quota_url;
+  if(rows.dataset.accounts !== fingerprint){
+    rows.dataset.accounts = fingerprint;
+    rows.innerHTML = accounts.map(account =>
+      '<article class="provider-account-card" data-provider-account="' + esc(account.uid) + '" data-account-realm="' + esc(realm) + '">'
+      + '<div class="provider-account-head"><div class="provider-account-name"><h3>' + esc(account.name) + '</h3>'
+      + (account.region ? '<span class="badge">' + (account.region === 'cn' ? '中国站' : '国际站') + '</span>' : '')
+      + '<span class="badge st ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
+      + '<div class="sec-tools">'
+      + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
+      + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
+      + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button></div></div>'
+      + '<div class="provider-account-body"><div class="provider-account-usage"><h4>网关累计用量</h4>'
+      + '<dl><div><dt>请求</dt><dd data-account-metric="requests">—</dd></div>'
+      + '<div><dt>Token</dt><dd data-account-metric="total_tokens">—</dd></div>'
+      + '<div><dt>缓存命中率</dt><dd data-account-metric="cache">—</dd></div></dl></div>'
+      + (resource ? '<div class="provider-account-resource"><div class="provider-resource-head"><h4>'
+        + (resource === 'balance' ? '官方账户余额' : '官方套餐额度') + '</h4><div class="sec-tools">'
+        + (quotaUrl ? '<a class="sec mini" href="' + esc(quotaUrl) + '" target="_blank" rel="noopener noreferrer">官方用量页</a>' : '')
+        + '<button type="button" class="sec mini" data-account-refresh onclick="refreshProviderAccount(this)">'
+        + (resource === 'balance' ? '刷新余额' : '刷新额度') + '</button></div></div>'
+        + '<p class="set-desc" role="status"></p><div data-account-resource></div></div>' : '')
+      + '</div></article>'
+    ).join('') || '<div class="empty">尚未添加账号</div>';
+  }
+  for(const card of rows.querySelectorAll('[data-provider-account]')){
+    renderProviderAccountResource(card);
+  }
+  renderProviderAccountUsage();
+}
+
+function renderProviderAccountUsage(ready = false){
+  providerAccountUsageReady ||= ready;
+  if(!providerAccountUsageReady) return;
+  document.querySelectorAll('[data-provider-account]').forEach(card => {
+    const usage = USAGE_BY_ACCOUNT[card.dataset.providerAccount] || {};
+    card.querySelectorAll('[data-account-metric]').forEach(metric => {
+      const key = metric.dataset.accountMetric;
+      const value = key === 'cache'
+        ? pct(usage.prompt_tokens > 0 ? (usage.cached_tokens || 0) / usage.prompt_tokens * 100 : null)
+        : fmt(usage[key] || 0);
+      if(metric.textContent !== value) metric.textContent = value;
+    });
+  });
 }
 
 async function applyMiniMaxSettings(patch){
   const result = await postJSON('/settings/save', {minimax: patch});
+  if(patch.account?.api_key) ACCOUNT_RESOURCE_CACHE.delete('minimax:' + patch.account.uid);
   await refreshActiveRealm();
   renderMiniMaxPlan(result.minimax, result.minimax_accounts);
   if(window.VIEW_REALM === 'minimax') await loadModels();
@@ -10733,14 +10865,21 @@ async function saveMiniMaxAccount(event){
   }
 }
 
-async function changeMiniMaxAccount(button, remove){
-  const row = button.closest('[data-minimax-uid]');
-  const account = (window.MINIMAX_ACCOUNTS || []).find(a => a.uid === row.dataset.minimaxUid);
-  if(!account || (remove && !confirm('删除 MiniMax 账号「' + account.name + '」？'))) return;
+function editProviderAccount(button){
+  const {providerAccount, accountRealm} = button.closest('[data-provider-account]').dataset;
+  if(accountRealm === 'minimax') editMiniMaxAccount(providerAccount);
+  else editApiChannelAccount(providerAccount, accountRealm);
+}
+
+async function changeProviderAccount(button, remove){
+  const {providerAccount: uid, accountRealm: realm} = button.closest('[data-provider-account]').dataset;
+  const account = providerAccounts(realm).find(a => a.uid === uid);
+  if(!account || (remove && !confirm('删除账号「' + account.name + '」？'))) return;
   button.disabled = true;
   try{
-    await applyMiniMaxSettings({account: {uid: account.uid, ...(remove
-      ? {action: 'delete'} : {enabled: !account.enabled})}});
+    const patch = remove ? {uid, action: 'delete'} : {uid, enabled: !account.enabled};
+    if(realm === 'minimax') await applyMiniMaxSettings({account: patch});
+    else await updateApiChannelAccount(realm, patch);
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
   }finally{
@@ -10748,22 +10887,114 @@ async function changeMiniMaxAccount(button, remove){
   }
 }
 
-async function loadMiniMaxQuota(button){
-  const row = button.closest('[data-minimax-uid]');
-  const result = row.querySelector('[role="status"]');
-  result.hidden = false;
-  button.disabled = true;
-  result.textContent = '正在查询 MiniMax 套餐额度…';
-  try {
-    const data = await getJSON('/panel/minimax/quota?uid=' + encodeURIComponent(row.dataset.minimaxUid));
-    const percent = n => n == null ? '—' : n + '%';
-    result.textContent = data.windows.map(row => row.model + ' · 当前窗口剩余 ' +
-      percent(row.interval_percent) + ' · 本周剩余 ' + percent(row.weekly_percent)).join('\n') ||
-      'MiniMax 未返回套餐额度';
-  } catch(error) {
-    result.textContent = 'MiniMax 套餐额度查询失败: ' + error.message;
-  } finally {
-    button.disabled = false;
+function accountResourceMeter(label, value, detail = ''){
+  const known = Number.isFinite(value) && value >= 0 && value <= 100;
+  const title = esc(label);
+  return '<div class="provider-resource-meter"><span>' + title + '</span><strong>'
+    + (known ? value + '%' : '—') + '</strong>' + (known
+      ? '<progress aria-label="' + title + '" max="100" value="' + value + '"></progress>' : '')
+    + (detail ? '<small>' + esc(detail) + '</small>' : '') + '</div>';
+}
+
+function providerResourceMarkup(realm, data){
+  if(!data) return '';
+  if(realm === 'minimax') return (data.windows || []).map(row =>
+    '<div class="provider-resource-window"><b>' + esc(row.model === 'general' ? '通用额度' : row.model)
+    + '</b><div>' + accountResourceMeter('当前窗口剩余', row.interval_percent)
+    + accountResourceMeter('本周剩余', row.weekly_percent) + '</div></div>').join('');
+  if(realm === 'zhipu'){
+    const labels = {five_hours: '5 小时窗口剩余', week: '本周剩余', month: '本月剩余'};
+    return '<div class="provider-resource-window"><div>' + (data.windows || []).map(row => {
+      const label = Object.hasOwn(labels, row.period) ? labels[row.period] : '剩余额度';
+      const name = row.kind === 'TIME_LIMIT' ? 'MCP · ' + label : label;
+      const detail = row.reset_at_ms ? '重置于 ' + new Date(row.reset_at_ms).toLocaleString() : '';
+      return accountResourceMeter(name, row.remaining_percent, detail);
+    }).join('') + '</div></div>';
+  }
+  return (data.balances || []).map(row =>
+    '<div class="provider-resource-window"><div><div><span class="set-desc">可用余额</span><br><b>'
+    + esc(row.total_balance) + ' ' + esc(row.currency) + '</b></div>'
+    + (row.granted_balance == null ? '' : '<div><span class="set-desc">赠金余额</span><br><b>' + esc(row.granted_balance) + '</b></div>')
+    + (row.topped_up_balance == null ? '' : '<div><span class="set-desc">充值余额</span><br><b>' + esc(row.topped_up_balance) + '</b></div>')
+    + '</div></div>').join('');
+}
+
+function renderProviderAccountResource(card){
+  const status = card.querySelector('[role="status"]');
+  if(!status) return;
+  const {providerAccount, accountRealm} = card.dataset;
+  const state = ACCOUNT_RESOURCE_CACHE.get(accountRealm + ':' + providerAccount);
+  const button = card.querySelector('[data-account-refresh]');
+  const body = card.querySelector('[data-account-resource]');
+  button.disabled = !!state?.pending;
+  const updated = state?.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : '';
+  const data = state?.data;
+  const hasValues = !!(data?.windows?.length || data?.balances?.length);
+  status.textContent = state?.pending ? '正在查询…'
+    : state?.failed ? (updated ? '刷新失败 · 上次更新 ' + updated : '查询暂未成功，可手动刷新。')
+    : updated ? (hasValues || data?.is_available === false
+      ? '更新于 ' + updated + (data.is_available === false ? ' · 余额不足' : '') : '官方接口未返回数据。')
+    : '尚未查询。';
+  const markup = providerResourceMarkup(accountRealm, data);
+  if(body.dataset.markup !== markup){
+    body.dataset.markup = markup;
+    body.innerHTML = markup;
+  }
+}
+
+function updateProviderResourceCard(realm, uid){
+  const cards = document.querySelectorAll('[data-provider-account]');
+  for(const card of cards){
+    if(card.dataset.accountRealm === realm && card.dataset.providerAccount === uid){
+      renderProviderAccountResource(card);
+      break;
+    }
+  }
+}
+
+async function fetchProviderAccountResource(realm, account, force = false){
+  const {uid, region} = account;
+  const id = realm + ':' + uid;
+  const previous = ACCOUNT_RESOURCE_CACHE.get(id);
+  if(previous?.pending || (!force && previous && Date.now() - previous.at < ACCOUNT_RESOURCE_TTL)) return;
+  const state = {...previous, uid, region, realm, pending: true, at: Date.now()};
+  ACCOUNT_RESOURCE_CACHE.set(id, state);
+  updateProviderResourceCard(realm, uid);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try{
+    const url = realm === 'minimax' ? '/panel/minimax/quota?uid=' + encodeURIComponent(uid)
+      : '/panel/channel-balance?' + new URLSearchParams({channel: realm, uid});
+    state.data = await getJSON(url, {signal: controller.signal});
+    state.updatedAt = Date.now();
+    state.failed = false;
+  }catch(error){
+    state.failed = true;
+  }finally{
+    clearTimeout(timeout);
+    state.pending = false;
+    if(ACCOUNT_RESOURCE_CACHE.get(id) === state) updateProviderResourceCard(realm, uid);
+  }
+}
+
+function refreshProviderAccount(button){
+  const {providerAccount: uid, accountRealm: realm} = button.closest('[data-provider-account]').dataset;
+  const account = providerAccounts(realm).find(a => a.uid === uid);
+  if(account) return fetchProviderAccountResource(realm, account, true);
+}
+
+async function refreshVisibleAccountResources(realm){
+  const visible = () => PANEL_READY && !document.hidden && currentMainTab === 'accounts'
+    && window.VIEW_REALM === realm && channelEnabled(realm);
+  if(!providerAccountResource(realm) || !visible() || accountResourceRefreshing.has(realm)) return;
+  accountResourceRefreshing.add(realm);
+  try{
+    for(const account of providerAccounts(realm)){
+      if(!visible()) break;
+      if(account.enabled && providerAccounts(realm).includes(account)) await fetchProviderAccountResource(realm, account);
+    }
+  }finally{
+    accountResourceRefreshing.delete(realm);
   }
 }
 
@@ -10781,7 +11012,7 @@ async function toggleMiniMaxModel(button){
   }
 }
 
-function renderApiChannelAccounts(realm, force = false){
+function renderApiChannelAccounts(realm){
   for(const channel of API_TEXT_CHANNELS){
     const accounts = window.API_CHANNEL_ACCOUNTS?.[channel] || [];
     const count = document.getElementById('tab' + channelDefinition(channel).control + 'Accounts');
@@ -10791,7 +11022,6 @@ function renderApiChannelAccounts(realm, force = false){
   if(!section) return;
   const channel = channelDefinition(realm);
   section.hidden = channel?.adapter !== 'api_key';
-  if(!force && section.dataset.channel === realm) return;
   section.dataset.channel = realm;
   const form = document.getElementById('apiChannelAccountForm');
   if(form?.dataset.channel && form.dataset.channel !== realm){
@@ -10801,24 +11031,13 @@ function renderApiChannelAccounts(realm, force = false){
   if(section.hidden) return;
   document.getElementById('apiChannelAccountTitle').textContent = realmLabel(realm) + ' 账号';
   document.getElementById('apiChannelAccountHelp').textContent = channel.account_help;
-  const quota = document.getElementById('apiChannelQuotaLink');
-  quota.hidden = !channel.quota_url;
-  if(channel.quota_url) quota.href = channel.quota_url;
   const accounts = window.API_CHANNEL_ACCOUNTS?.[realm] || [];
-  document.getElementById('apiChannelAccountRows').innerHTML = accounts.map(account => {
-    const state = account.enabled ? '<span class="badge ok">已启用</span>' : '<span class="badge off">已停用</span>';
-    return '<div class="minimax-account-row" data-api-channel-uid="' + esc(account.uid) + '">'
-      + '<div><b>' + esc(account.name) + '</b> ' + state + '</div><div class="sec-tools">'
-      + (channel.balance ? '<button type="button" class="sec mini" onclick="loadApiChannelBalance(this)">查询余额</button>' : '')
-      + '<button type="button" class="sec mini" onclick="editApiChannelAccount(this.closest(\'[data-api-channel-uid]\').dataset.apiChannelUid)">编辑</button>'
-      + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
-      + '<button type="button" class="sec mini" onclick="changeApiChannelAccount(this, true)">删除</button></div>'
-      + '<p class="set-desc" role="status" hidden></p></div>';
-  }).join('') || '<p class="set-desc">尚未添加账号</p>';
+  document.getElementById('apiChannelAccountStatus').textContent =
+    accounts.length + ' 个账号 · ' + accounts.filter(a => a.enabled).length + ' 个已启用';
+  renderProviderAccountCards(document.getElementById('apiChannelAccountRows'), realm, accounts);
 }
 
-function editApiChannelAccount(uid = ''){
-  const channel = window.VIEW_REALM;
+function editApiChannelAccount(uid = '', channel = window.VIEW_REALM){
   const account = (window.API_CHANNEL_ACCOUNTS?.[channel] || []).find(row => row.uid === uid);
   const form = document.getElementById('apiChannelAccountForm');
   form.dataset.channel = channel;
@@ -10834,8 +11053,9 @@ function editApiChannelAccount(uid = ''){
 
 async function updateApiChannelAccount(channel, account){
   const data = await postJSON('/settings/save', {api_channel_account: {channel, account}});
+  if(account.api_key || account.action === 'delete') ACCOUNT_RESOURCE_CACHE.delete(channel + ':' + account.uid);
   window.API_CHANNEL_ACCOUNTS = {...window.API_CHANNEL_ACCOUNTS, ...data.api_channel_accounts};
-  renderApiChannelAccounts(window.VIEW_REALM, true);
+  window.updateUI();
   await refreshActiveRealm();
   if(window.VIEW_REALM === channel) await loadModels();
   if(typeof loadAgents === 'function') loadAgents();
@@ -10855,39 +11075,6 @@ async function saveApiChannelAccount(event){
     toast('账号已保存', 'ok');
   }catch(error){
     toast('保存失败: ' + error.message, 'bad');
-  }finally{
-    button.disabled = false;
-  }
-}
-
-async function changeApiChannelAccount(button, remove){
-  const channel = window.VIEW_REALM;
-  const uid = button.closest('[data-api-channel-uid]').dataset.apiChannelUid;
-  const account = (window.API_CHANNEL_ACCOUNTS?.[channel] || []).find(row => row.uid === uid);
-  if(!account || (remove && !confirm('删除此账号？'))) return;
-  button.disabled = true;
-  try{
-    await updateApiChannelAccount(channel, remove ? {uid, action: 'delete'} : {uid, enabled: !account.enabled});
-  }catch(error){
-    toast('保存失败: ' + error.message, 'bad');
-  }finally{
-    button.disabled = false;
-  }
-}
-
-async function loadApiChannelBalance(button){
-  const row = button.closest('[data-api-channel-uid]');
-  const status = row.querySelector('[role="status"]');
-  button.disabled = true;
-  status.hidden = false;
-  status.textContent = '查询中…';
-  try{
-    const query = new URLSearchParams({channel: window.VIEW_REALM, uid: row.dataset.apiChannelUid});
-    const data = await getJSON('/panel/channel-balance?' + query);
-    const amounts = (data.balances || []).map(balance => balance.currency + ' ' + balance.total_balance);
-    status.textContent = amounts.join(' · ') || '暂无余额数据';
-  }catch(error){
-    status.textContent = '查询余额失败：' + error.message;
   }finally{
     button.disabled = false;
   }
@@ -13336,7 +13523,11 @@ async function shutdownGateway(opts){
 }
 async function getJSON(url, opts){
   // 服务已关闭：所有轮询静默挂起，不再发请求（见 shutdownGateway）。
-  if(GATEWAY_DOWN) return new Promise(function(){});
+  const signal = opts?.signal;
+  if(GATEWAY_DOWN){
+    if(signal) throw new Error('服务已关闭');
+    return new Promise(function(){});
+  }
   // cache 模式分两档，按"响应体在服务端是否有一份 TTL 缓存"来选：
   //
   //  - 默认 no-store：不落盘、每次整份重取。登录轮询（/accounts/login/poll）、
@@ -13351,15 +13542,18 @@ async function getJSON(url, opts){
   const cache = (opts && opts.revalidate) ? 'no-cache' : 'no-store';
   // 键里带上 cache 档位：同一 URL 若一处走可校验、一处走 no-store，两者语义不同
   // （前者允许浏览器回 304 复用副本），合并会让其中一方悄悄拿到不该拿的副本。
-  const key = cache + ' ' + url;
-  const hit = GETJSON_INFLIGHT.get(key);
-  if(hit && (Date.now() - hit.at) < GETJSON_STALE_MS) return hit.p;
   const run = async () => {
-    const r = await fetch(url, {cache: cache, headers: authHeaders()});
+    const r = await fetch(url, {cache, headers: authHeaders(), signal});
+    signal?.throwIfAborted();
     if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
     if(!r.ok) throw new Error(r.status);
     return r.json();
   };
+  // 由页面取消的请求独立执行，避免取消时连带中止其他页面的同地址读取。
+  if(signal) return run();
+  const key = cache + ' ' + url;
+  const hit = GETJSON_INFLIGHT.get(key);
+  if(hit && (Date.now() - hit.at) < GETJSON_STALE_MS) return hit.p;
   // 落定即摘除；只摘自己那一份，别误删后来顶替的登记项（上面超时换新时会顶替）。
   const entry = {p: null, at: Date.now()};
   entry.p = run().finally(() => { if(GETJSON_INFLIGHT.get(key) === entry) GETJSON_INFLIGHT.delete(key); });
@@ -14971,6 +15165,7 @@ async function loadAccounts(poll, opts){
     if(!MODEL_SELECTION_SAVED && typeof AGENT_MODELS !== 'undefined' && AGENT_MODELS.length && typeof renderAgentConnForm === 'function') renderAgentConnForm();
     USAGE_BY_ACCOUNT = {};
     (byAcct.accounts || []).forEach(a => { USAGE_BY_ACCOUNT[a.account] = a; });
+    renderProviderAccountUsage(true);
     await loadProxySlots();
     renderAccounts(!!poll);
     renderConsoleAccountHealth(window.ACCOUNTS || []);
@@ -16870,13 +17065,15 @@ function renderConsoleInsights(rows, accts){
 let REFRESH_RUNNING = false;
 let REFRESH_QUEUED = false;
 let REFRESH_GEN = 0;
+const RUNTIME_REFRESH_TIMEOUT_MS = 20000;
 let RUNTIME_SUMMARY = null;
 const RECENT_SNAPSHOTS = new Map();
-async function recentSnapshot(url, hold){
+async function recentSnapshot(url, hold, signal){
   const cached = RECENT_SNAPSHOTS.get(url);
   if(hold && cached) return cached;
   const data = await getJSON(url + '&watch=1' + (cached && cached.revision
-    ? '&rev=' + encodeURIComponent(cached.revision) : ''));
+    ? '&rev=' + encodeURIComponent(cached.revision) : ''), {signal});
+  signal?.throwIfAborted();
   if(data.unchanged && cached) return cached;
   RECENT_SNAPSHOTS.delete(url);
   RECENT_SNAPSHOTS.set(url, data);
@@ -16898,25 +17095,34 @@ function setGatewayStatus(err){
 function stopRuntimeRefresh(){
   REFRESH_GEN++;
   REFRESH_QUEUED = false;
+  const active = REFRESH_RUNNING;
+  REFRESH_RUNNING = false;
+  if(active) active.abort();
 }
 
 async function refresh(polled = false, recentOnly = false){
-  // 定时轮询复用正在进行的一轮。主动切换渠道或筛选时排队补跑一次。
+  // 定时轮询复用正在进行的一轮。同范围手动刷新合并为一次补跑。
   if(polled && REFRESH_RUNNING) return;
   REFRESH_GEN++;
   if(REFRESH_RUNNING){
     REFRESH_QUEUED = {recentOnly: recentOnly && (REFRESH_QUEUED?.recentOnly ?? true)};
     return;
   }
-  REFRESH_RUNNING = true;
+  const active = new AbortController();
+  REFRESH_RUNNING = active;
+  const deadline = setTimeout(() => active.abort(), RUNTIME_REFRESH_TIMEOUT_MS);
   const gen = REFRESH_GEN;
-  try { await refreshInner(gen, polled === true, recentOnly); }
+  try { await refreshInner(gen, polled === true, recentOnly, active.signal); }
   finally {
-    REFRESH_RUNNING = false;
-    if(REFRESH_QUEUED){
-      const queued = REFRESH_QUEUED;
-      REFRESH_QUEUED = false;
-      refresh(false, queued.recentOnly);
+    clearTimeout(deadline);
+    active.abort();
+    if(REFRESH_RUNNING === active){
+      REFRESH_RUNNING = false;
+      if(REFRESH_QUEUED){
+        const queued = REFRESH_QUEUED;
+        REFRESH_QUEUED = false;
+        refresh(false, queued.recentOnly);
+      }
     }
   }
 }
@@ -16929,19 +17135,21 @@ function refreshAllCostViews(){
     loadAnalytics();
   }
 }
-async function refreshInner(gen, polled, recentOnly){
+async function refreshInner(gen, polled, recentOnly, signal){
   const scope = RUNTIME_REALM;
   const scopeQuery = '?realm=' + encodeURIComponent(scope);
   let summary, recent;
   try{
     const cachedSummary = recentOnly && RUNTIME_SUMMARY?.scope === scope ? RUNTIME_SUMMARY : null;
     [summary, recent] = await Promise.all([
-      cachedSummary || Promise.all([getJSON('/usage' + scopeQuery, POLL_READ),
-        getJSON('/usage/perf' + scopeQuery, POLL_READ)]).then(([usage, perf]) => ({scope, usage, perf})),
-      recentSnapshot(recentUrl(), polled && (RECENT_PAGE > 1 || RECENT_BEFORE)),
+      cachedSummary || Promise.all([
+        getJSON('/usage' + scopeQuery, {...POLL_READ, signal}),
+        getJSON('/usage/perf' + scopeQuery, {...POLL_READ, signal}),
+      ]).then(([usage, perf]) => ({scope, usage, perf})),
+      recentSnapshot(recentUrl(), polled && RECENT_PINNED, signal),
     ]);
     // 取数期间又发起了更新的一轮（例如刚切了区域），这批结果已经过期，
-    // 直接扔掉，交给排队的那一轮渲染，免得把旧区域的数字画上去。
+    // 丢弃过期结果，避免把旧区域的数字画上去。
     if(gen !== REFRESH_GEN) return;
     RUNTIME_SUMMARY = summary;
     setGatewayStatus(false);
@@ -16980,8 +17188,9 @@ async function refreshInner(gen, polled, recentOnly){
   const total = recent.total || 0;
   if(recent.history_reset){
     resetRecentHistory();
-    toast('日志已变化，已从最新记录重新搜索', 'info');
+    toast('分页记录已失效，已返回最新记录', 'info');
   }
+  RECENT_ANCHOR = recent.snapshot || '';
   RECENT_OLDER_CURSOR = recent.older_cursor || '';
   RECENT_PAGE = recent.page || 1;
   RECENT_TOTAL_PAGES = recent.total_pages || Math.max(1, Math.ceil(total / RECENT_LIMIT));
@@ -16999,6 +17208,8 @@ async function refreshInner(gen, polled, recentOnly){
   if(older) { older.hidden = !RECENT_OLDER_CURSOR; older.disabled = false; }
   const newer = document.getElementById('recentNewer');
   if(newer) { newer.hidden = !RECENT_HISTORY.length; newer.disabled = false; }
+  const live = document.getElementById('recentLive');
+  if(live) { live.hidden = !RECENT_PINNED; live.disabled = false; }
   const btnPrev = document.getElementById('btnRecentPrev');
   if(btnPrev) btnPrev.disabled = (RECENT_PAGE <= 1);
   const btnNext = document.getElementById('btnRecentNext');
@@ -17133,6 +17344,8 @@ const RECENT_FILTERS = {query: '', outcome: '', account: '', model: '', key: ''}
 let RECENT_SEARCH_TIMER;
 let RECENT_BEFORE = '';
 let RECENT_OLDER_CURSOR = '';
+let RECENT_ANCHOR = '';
+let RECENT_PINNED = false;
 const RECENT_HISTORY = [];
 // 三个过滤下拉的选项池：跨轮次累积。切到某个账号之后当前页只剩这一个账号，
 // 若每轮都按当前页重建选项，其它账号就会从下拉里消失、想切回去还得先清筛选。
@@ -17151,11 +17364,13 @@ function recentUrl(){
     url += '&' + (k === 'query' ? 'q' : k) + '=' + encodeURIComponent(RECENT_FILTERS[k]);
   });
   if(RECENT_BEFORE) url += '&before=' + encodeURIComponent(RECENT_BEFORE);
-  return url;
+  return url + '&snapshot=' + encodeURIComponent(RECENT_PINNED && RECENT_ANCHOR || 'latest');
 }
 
 function resetRecentHistory(){
   RECENT_BEFORE = RECENT_OLDER_CURSOR = '';
+  RECENT_ANCHOR = '';
+  RECENT_PINNED = false;
   RECENT_HISTORY.length = 0;
 }
 
@@ -17180,6 +17395,7 @@ function submitRecentSearch(explicit = false){
 }
 
 function reloadRecentResults(){
+  stopRuntimeRefresh();
   const result = document.getElementById('recent');
   if(result){
     result.setAttribute('aria-busy', 'true');
@@ -17225,6 +17441,13 @@ function openRecentHistory(older){
     RECENT_PAGE = previous.page;
   }
   RECENT_OLDER_CURSOR = '';
+  RECENT_PINNED = true;
+  reloadRecentResults();
+}
+
+function openRecentLive(){
+  resetRecentHistory();
+  RECENT_PAGE = 1;
   reloadRecentResults();
 }
 function fillRecentSelect(id, allLabel, items, current){
@@ -17396,22 +17619,19 @@ function updateRecentLimitButtons(){
 
 function setRecentLimit(n){
   RECENT_LIMIT = n;
-  RECENT_PAGE = 1;
   try { localStorage.setItem('WB_RECENT_LIMIT', String(n)); } catch(e){}
   updateRecentLimitButtons();
-  reloadRecentResults();
+  openRecentLive();
 }
 
 async function changeRecentPage(delta){
-  const next = RECENT_PAGE + delta;
-  if(next < 1 || next > RECENT_TOTAL_PAGES) return;
-  RECENT_PAGE = next;
-  await reloadRecentResults();
+  await gotoRecentPage(RECENT_PAGE + delta);
 }
 
 async function gotoRecentPage(p){
   if(p < 1 || p > RECENT_TOTAL_PAGES || p === RECENT_PAGE) return;
   RECENT_PAGE = p;
+  RECENT_PINNED = true;
   await reloadRecentResults();
 }
 
@@ -17532,6 +17752,7 @@ function panelSessionLost(){
   // running means each tick fails, re-opens the gate and logs another 401
   // server-side, which is how a stale tab ends up filling the log.
   PANEL_READY = false;
+  ACCOUNT_RESOURCE_CACHE.clear();
   stopRuntimeRefresh();
   if(window.WB_SANCTUM) window.WB_SANCTUM.sync();
   PANEL_TIMERS.forEach(t => clearInterval(t));
@@ -18556,7 +18777,7 @@ async function loadSettings(showToast, opts){
     renderChannelSettings(data.channels);
     renderMiniMaxPlan(data.minimax, data.minimax_accounts);
     window.API_CHANNEL_ACCOUNTS = data.api_channel_accounts || {};
-    renderApiChannelAccounts(window.VIEW_REALM, true);
+    renderApiChannelAccounts(window.VIEW_REALM);
 
     // 面板窗口限高：字段缺失（后端旧一点）或存坏了都按默认 640px 算，0 = 不限。
     // 坏值回落默认状态这条口径与「顶部页签显示」「账号区折叠」一致，见
@@ -22351,11 +22572,11 @@ function switchMainTab(tab, {initial = false} = {}){
   if(tab === 'runtime'){
     renderConsoleUsageChart(CONSOLE_INSIGHT_ROWS);
     refresh();
-    if(channelEnabled('codearts')) loadCodeartsOverview();
   }
   if(tab === 'accounts' || tab === 'gateway' || tab === 'agents') updateUI();
   if(tab === 'gateway'){ loadModels(); loadAgentModelSelection(); }
-  if(tab === 'accounts' && window.VIEW_REALM === 'codearts') loadCodeartsOverview();
+  if(channelEnabled('codearts') && (tab === 'overview' || tab === 'runtime'
+    || (tab === 'accounts' && window.VIEW_REALM === 'codearts'))) loadCodeartsOverview();
   if(tab === 'tasks'){ loadGrowthTasks(); loadActivityBoard(); loadSchedulerStatus(); }
   if(tab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); }
   if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
@@ -22628,7 +22849,6 @@ function loadExternalApiPage(){
 let AGENTS_DATA = null;
 let AGENT_MODELS = [];
 let AGENT_KEYS = [];
-let AGENTS_LOADING = false;
 
 function agentClients(){
   const d = AGENTS_DATA || {};
@@ -22660,25 +22880,43 @@ function agentRequestRealm(){
   return Object.hasOwn(CHANNEL_INPUTS, v) ? v : 'intl';
 }
 
+let agentLoadGeneration = 0;
+let agentLoadedQuery = '';
+
+function agentCatalogQuery(){
+  const keyId = document.getElementById('agentKeySelect')?.value;
+  const query = new URLSearchParams({realm: agentRequestRealm()});
+  if(keyId) query.set('key_id', keyId);
+  return query.toString();
+}
+
 async function loadAgents(showToast){
-  if(AGENTS_LOADING) return;
-  AGENTS_LOADING = true;
+  const generation = ++agentLoadGeneration;
+  const query = agentCatalogQuery();
+  const modelSelect = document.getElementById('agentModelSelect');
+  if(agentLoadedQuery !== query){
+    agentLoadedQuery = '';
+    if(modelSelect){
+      modelSelect.disabled = true;
+      modelSelect.innerHTML = '<option value="">正在加载模型…</option>';
+    }
+  }
   const state = document.getElementById('agentDetectState');
   if(state){ state.textContent = '(检测中...)'; state.style.color = 'var(--dim)'; }
   try {
     // 带上出口：后端据此挑目录，否则下拉框永远跟着「默认出口」走，切到国际版
     // 视图、或把 Key 绑成国际版，都拿不到国际版模型。
-    const keyId = document.getElementById('agentKeySelect')?.value;
-    const query = new URLSearchParams({realm: agentRequestRealm()});
-    if(keyId) query.set('key_id', keyId);
     const data = await getJSON('/agents?' + query);
+    if(generation !== agentLoadGeneration) return;
     AGENTS_DATA = data || {};
     AGENT_MODELS = AGENTS_DATA.models || [];
     AGENT_KEYS = AGENTS_DATA.keys || AGENTS_DATA.api_keys || [];
     renderAgentConnForm();
+    if(agentCatalogQuery() !== query) return loadAgents(showToast);
+    agentLoadedQuery = query;
+    if(modelSelect) modelSelect.disabled = false;
     renderAgentCards();
     renderAgentManualUrls();
-    const n = agentClients().filter(c => c.installed || (c.status && c.status !== 'missing')).length;
     if(state){
       // 计数必须按卡片自己的判定来数（agentStatusBadge 认 installed / detected），
       // 否则会出现「5 张卡片、标题 4 个」的错位（issue #250）：卡片列表是全部
@@ -22692,10 +22930,10 @@ async function loadAgents(showToast){
     }
     if(showToast) toast('客户端检测完成', 'ok');
   } catch(e) {
+    if(generation !== agentLoadGeneration) return;
+    if(modelSelect && !agentLoadedQuery) modelSelect.innerHTML = '<option value="">模型清单加载失败</option>';
     if(state){ state.textContent = '(加载失败)'; state.style.color = 'var(--bad)'; }
     if(!isAuthError(e)) toast('智能体列表加载失败: ' + e.message, 'bad');
-  } finally {
-    AGENTS_LOADING = false;
   }
 }
 
@@ -22848,6 +23086,10 @@ function agentFindClient(id){
 }
 
 async function applyAgent(id, btn){
+  if(agentLoadedQuery !== agentCatalogQuery()){
+    toast('请先刷新并等待当前渠道的模型清单加载完成', 'warn');
+    return;
+  }
   const client = agentFindClient(id);
   if(!client){ toast('未找到客户端: ' + id, 'bad'); return; }
   const baseInput = document.getElementById('agentBaseUrl');
@@ -26735,30 +26977,56 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     if(account.inCooldown || account.reserveBlocked || account.dailyLimitBlocked || account.creditLimitReached) return 'cool';
     return busy > 0 ? 'busy' : 'ok';
   }
-  function accountStarsOf(accounts, model, miniMaxAccounts, miniMaxEnabled = true){
+  function sanctumAccounts(){
+    var workbuddy = Array.isArray(window.ACCOUNTS) ? window.ACCOUNTS : [];
+    return CHANNEL_DEFINITIONS.flatMap(function(channel){
+      var realm = channel.realm;
+      if(!channelEnabled(realm)) return [];
+      var accounts;
+      if(channel.adapter === 'workbuddy'){
+        accounts = workbuddy.filter(function(a){ return a && (a.realm || 'intl') === realm; });
+      } else if(channel.adapter === 'codearts'){
+        accounts = window.CODEARTS_OVERVIEW?.accounts;
+      } else if(channel.adapter === 'minimax'){
+        accounts = window.MINIMAX_ACCOUNTS;
+      } else {
+        accounts = window.API_CHANNEL_ACCOUNTS?.[realm];
+      }
+      return (Array.isArray(accounts) ? accounts : []).map(function(a){
+        return {...a, realm: realm, channelLabel: channel.label, nickname: a.nickname || a.user_name || a.name,
+          enabled: a.enabled !== false && !a.disabled, inCooldown: a.inCooldown || a.cooling};
+      });
+    });
+  }
+  function accountStarsOf(accounts, model){
     var busy = new Map();
     model.live.forEach(function(c){
       if(c.account) busy.set(c.account, (busy.get(c.account) || 0) + 1);
     });
-    var sources = Array.isArray(accounts) ? accounts : [];
-    if(Array.isArray(miniMaxAccounts)){
-      sources = sources.concat(miniMaxAccounts.map(function(a){
-        var name = String(a.name || 'MiniMax');
-        return {uid: a.uid, nickname: name.includes('MiniMax') ? name : 'MiniMax · ' + name,
-          enabled: a.enabled && miniMaxEnabled};
-      }));
-    }
-    var list = sources.map(function(a){
+    var list = (Array.isArray(accounts) ? accounts : []).map(function(a){
       var uid = String((a && (a.uid || a.id)) || '');
       var n = busy.get(uid) || 0;
       var label = String((a && (a.nickname || a.name)) || uid.slice(0, 8) || '?');
-      return {uid: uid, label: label, state: starState(a, n), busy: n};
+      return {uid: uid, label: label, realm: a?.realm, channelLabel: a?.channelLabel, state: starState(a, n), busy: n};
     });
     list.sort(function(p, q){
       return STAR_RANK[p.state] - STAR_RANK[q.state] || p.label.localeCompare(q.label) || p.uid.localeCompare(q.uid);
     });
-    // 状态决定谁能入图，账号编号决定轨位。忙闲切换时，同一批恒星各自留在原轨位。
-    var visible = list.slice(0, ACCOUNT_STAR_MAX).sort(function(p, q){ return p.uid.localeCompare(q.uid); });
+    // 轨位有限时，每个已接入的渠道先留一个位置，再按状态补齐。
+    var visible = list;
+    if(list.length > ACCOUNT_STAR_MAX){
+      var channels = new Set();
+      var representatives = new Set(list.filter(function(star){
+        if(!star.realm || channels.has(star.realm)) return false;
+        channels.add(star.realm);
+        return true;
+      }));
+      visible = Array.from(representatives).concat(list.filter(function(star){
+        return !representatives.has(star);
+      })).slice(0, ACCOUNT_STAR_MAX);
+    }
+    // 账号编号决定轨位，忙闲切换时同一批恒星各自留在原轨位。
+    visible.sort(function(p, q){ return p.uid.localeCompare(q.uid); });
     return {stars: visible, overflow: Math.max(0, list.length - ACCOUNT_STAR_MAX)};
   }
 
@@ -27932,8 +28200,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       }).join('');
     }
     renderActiveFlow(lang);
-    var accounts = Array.isArray(window.ACCOUNTS) ? window.ACCOUNTS : [];
-    var pack = accountStarsOf(accounts, view.model, window.MINIMAX_ACCOUNTS, !!window.MINIMAX_PLAN?.enabled);
+    var pack = accountStarsOf(sanctumAccounts(), view.model);
     view.accountStars = pack.stars;
     view.overflow = pack.overflow;
     view.accountStarIndex = new Map(pack.stars.map(function(star, index){ return [star.uid, index]; }));
@@ -28043,7 +28310,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     if(hit && hit.kind === 'account-star'){
       var star = hit.ref;
       var status = star.state === 'busy' ? fill(lang, 'star_busy_n', {n: star.busy}) : textOf(lang, 'star_' + star.state);
-      lines = [star.label, status];
+      lines = [star.label, [star.channelLabel, status].filter(Boolean).join(' · ')];
       var last = view.accountStars[view.accountStars.length - 1];
       if(view.overflow && last && star.uid === last.uid){
         lines.push(fill(lang, 'star_overflow', {n: view.overflow}));
@@ -28200,6 +28467,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     orbitReturnProgress: orbitReturnProgress,
     ringSignals: ringSignals,
     dialAt: dialAt,
+    sanctumAccounts: sanctumAccounts,
     accountStarsOf: accountStarsOf,
     ledgerLine: ledgerLine,
     parseFrame: parseFrame,

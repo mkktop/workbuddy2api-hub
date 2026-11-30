@@ -602,6 +602,7 @@ async function loadAccounts(poll, opts){
     if(!MODEL_SELECTION_SAVED && typeof AGENT_MODELS !== 'undefined' && AGENT_MODELS.length && typeof renderAgentConnForm === 'function') renderAgentConnForm();
     USAGE_BY_ACCOUNT = {};
     (byAcct.accounts || []).forEach(a => { USAGE_BY_ACCOUNT[a.account] = a; });
+    renderProviderAccountUsage(true);
     await loadProxySlots();
     renderAccounts(!!poll);
     renderConsoleAccountHealth(window.ACCOUNTS || []);

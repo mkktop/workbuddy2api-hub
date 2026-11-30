@@ -38,8 +38,10 @@ const ROWS = [
 const {window: domWindow} = dom.installDom({
   fetch: url => {
     REQUESTS.push(String(url));
+    const query = new URL(url, 'http://panel').searchParams;
     const payload = String(url).includes('/usage/recent')
-      ? {rows: ROWS, total: ROWS.length, page: 1, total_pages: 1, scanned: 3,
+      ? {rows: ROWS, total: 23, page: Number(query.get('page')), total_pages: 2, scanned: 3,
+         snapshot: 'fixture-anchor',
          total_exact: true, filters: null, accounts_map: {}}
       : {rows: [], total: 0, accounts_map: {}, accounts: [], slots: [], data: [],
          results: [], byAccount: []};
@@ -83,7 +85,7 @@ const api = new Function(script + `
     return true;
   }
   return { refresh, waitRefreshIdle, openRecentFailDetail, showRecentFailDetail, closeRecentFailDetail,
-           setRecentFilter, clearRecentFilters, RECENT_FILTERS };`)();
+           setRecentFilter, clearRecentFilters, gotoRecentPage, openRecentLive, recentUrl };`)();
 
 (async () => {
   window.VIEW_REALM = 'intl';
@@ -192,6 +194,17 @@ const api = new Function(script + `
   check('清除筛选后取数 URL 不再带过滤参数',
         REQUESTS.some(u => u.includes('/usage/recent')
           && !/account=|model=|key=|outcome=|[?&]q=/.test(u)), REQUESTS.join(' | '));
+
+  await api.gotoRecentPage(2);
+  check('翻页请求携带已显示的首屏锚点',
+        /[?&]page=2&.*snapshot=fixture-anchor/.test(REQUESTS.at(-1)));
+  await api.gotoRecentPage(1);
+  check('返回第一页仍使用相同锚点', /snapshot=fixture-anchor/.test(api.recentUrl()));
+  check('固定浏览时显示返回实时记录的入口', !dom.byId('recentLive').hidden);
+  api.openRecentLive();
+  await api.waitRefreshIdle();
+  check('恢复实时首屏并隐藏入口',
+        /snapshot=latest/.test(REQUESTS.at(-1)) && dom.byId('recentLive').hidden);
 
   console.log('recent failure-detail / filter assertions passed (' + checks + ' checks)');
 })().catch(e => {
