@@ -110,7 +110,7 @@
   };
 
   // 3. Tab 初始化（与下方主脚本的 MAIN_TABS 保持一致）
-  var TABS = ['overview','runtime','gateway','accounts','api','analytics','tasks','agents','media','settings','logs'];
+  var TABS = ['overview','runtime','gateway','accounts','api','analytics','tasks','agents','media','settings','logs','chat'];
   var fallback = 'overview';
   var pick = null;
   try {

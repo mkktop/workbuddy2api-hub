@@ -4,13 +4,14 @@
 (function(){
   'use strict';
 
-  var MORE_TABS = ['api', 'tasks', 'agents', 'media', 'settings', 'logs'];
+  var MORE_TABS = ['api', 'tasks', 'agents', 'media', 'settings', 'logs', 'chat'];
 
   function nextCurrentTab(){
     var page = document.querySelector('.main-page.active');
     if(!page) return '';
     var id = page.id || '';
     if(id === 'pageOverview') return 'overview';
+    if(id === 'pageChat') return 'chat';
     if(id === 'pageRuntime') return 'runtime';
     if(id === 'pageGateway') return 'gateway';
     if(id === 'pageAccounts') return 'accounts';
@@ -26,6 +27,7 @@
 
   var NEXT_META = {
     overview: { title: '总览', desc: '' },
+    chat: { title: '对话', desc: '和网关模型多轮对话，流式回复与思考过程都在这里。' },
     runtime: { title: '运行详情', desc: '按模型 ID 自动选路。查看上游状态、用量和请求记录。' },
     gateway: { title: '网关', desc: '按上游出口查看模型、能力、思考档位和倍率。' },
     accounts: { title: '账号', desc: '按上游出口管理账号、凭证和使用额度。' },

@@ -678,7 +678,7 @@ function navPageRows(){
    读按钮文案拿不到东西。写的是中文原文，插进设置页后由面板自己的 i18n 观察者
    翻译，切语言时也跟着 restore/walk 走，不用在这里额外重建一次。 */
 const NAV_PAGE_LABELS = {
-  overview: '总览', runtime: '运行详情', gateway: '网关', accounts: '账号', api: '接口', analytics: '用量',
+  overview: '总览', chat: '对话', runtime: '运行详情', gateway: '网关', accounts: '账号', api: '接口', analytics: '用量',
   tasks: '自动化任务', agents: '智能体', media: '媒体', settings: '设置', logs: '日志'
 };
 

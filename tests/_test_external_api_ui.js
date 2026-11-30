@@ -19,7 +19,7 @@ check(/data-next-tab="api" onclick="nextGo\('api'\)"/.test(html),
 const nextNav = html.slice(html.indexOf('<nav class="next-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="next-nav"')));
 const nextNavTabs = [...nextNav.matchAll(/data-next-tab="([^"]+)"/g)].map(m => m[1]);
 check(JSON.stringify(nextNavTabs) === JSON.stringify([
-  'overview', 'runtime', 'gateway', 'accounts', 'api', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'
+  'overview', 'runtime', 'gateway', 'accounts', 'api', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs', 'chat'
 ]), '新导航中运行详情紧跟总览');
 check(/data-next-tab="tasks"[\s\S]*?<span>自动化任务<\/span>/.test(nextNav),
   '侧栏任务页签应显示「自动化任务」');

@@ -59,12 +59,12 @@ check(headTabs && mainTabs && JSON.stringify(names(headTabs[1])) === JSON.string
   'head 的 TABS 与主脚本的 MAIN_TABS 必须一致');
 check(JSON.stringify(navEntries) === JSON.stringify(names(mainTabs[1])),
   '侧栏入口应与页面清单同序、各一个，实得 ' + navEntries.join(','));
-check(names(mainTabs[1]).length === 11 && names(mainTabs[1]).includes('runtime') &&
+check(names(mainTabs[1]).length === 12 && names(mainTabs[1]).includes('runtime') &&
       names(mainTabs[1]).includes('media') && names(mainTabs[1]).includes('api') &&
       !names(mainTabs[1]).includes('models'),
   '主页面清单包含运行详情、媒体页、API 接入且不含内容入口');
 check(JSON.stringify(names(mainTabs[1])) === JSON.stringify([
-  'overview', 'runtime', 'gateway', 'accounts', 'api', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'
+  'overview', 'runtime', 'gateway', 'accounts', 'api', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs', 'chat'
 ]), '主页面清单顺序应与工作台菜单一致');
 
 // 手机端的抽屉与「更多」面板：开关函数与入口都在。

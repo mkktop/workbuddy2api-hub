@@ -1,0 +1,91 @@
+  <div id="pageChat" class="main-page chat-page chat-is-empty">
+    <div class="chat-shell">
+      <div class="chat-rail-backdrop" id="chatRailBackdrop" hidden></div>
+
+      <aside class="chat-rail" id="chatRail" aria-label="对话列表">
+        <div class="chat-rail-top">
+          <div class="chat-brand">
+            <span class="chat-brand-mark" aria-hidden="true">W</span>
+            <span class="chat-brand-text">WorkBuddy 对话</span>
+          </div>
+          <button type="button" class="chat-rail-collapse" id="chatRailCollapse" title="收起边栏" aria-label="收起边栏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+          </button>
+        </div>
+        <button type="button" class="chat-new" id="chatNewBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>开启新对话</span>
+        </button>
+        <div class="chat-rail-list" id="chatConversationList"></div>
+        <div class="chat-rail-foot">
+          <button type="button" class="chat-rail-action" id="chatClearBtn">清空全部对话</button>
+          <span class="chat-rail-note">对话记录只保存在当前浏览器</span>
+          <button type="button" class="chat-settings" id="chatSettingsBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
+            <span>设置</span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="chat-pane" id="chatPane">
+        <div class="chat-head">
+          <button type="button" class="chat-back" id="chatBackBtn" title="返回网关">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            <span>返回网关</span>
+          </button>
+          <button type="button" class="chat-icon-btn chat-rail-toggle" id="chatRailToggle" aria-label="对话列表" title="对话列表">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="chat-head-right">
+            <span class="chat-status" id="chatStatus" role="status" aria-live="polite"></span>
+            <div class="chat-model">
+              <select id="chatModelSelect" aria-label="选择模型" disabled>
+                <option value="">正在读取模型…</option>
+              </select>
+            </div>
+            <button type="button" class="chat-icon-btn" id="chatRefreshModels" title="刷新模型清单" aria-label="刷新模型清单">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="chat-drop-hint" id="chatDropHint" hidden>松开以添加附件</div>
+
+        <div class="chat-main">
+          <div class="chat-thread" id="chatThread">
+            <div class="chat-empty" id="chatEmpty">
+              <h2>今天有什么可以帮到你？</h2>
+            </div>
+            <div class="chat-messages" id="chatMessages"></div>
+          </div>
+
+          <button type="button" class="chat-jump" id="chatJumpLatest" hidden>回到底部</button>
+
+          <form class="chat-composer" id="chatComposer" autocomplete="off">
+            <div class="chat-attachments" id="chatAttachments" hidden></div>
+            <div class="chat-input-wrap">
+              <textarea id="chatInput" rows="1" placeholder="请输入消息" aria-label="消息内容"></textarea>
+              <div class="chat-input-tools">
+                <button type="button" class="chat-icon-btn" id="chatAttachBtn" title="添加图片或文本文件" aria-label="添加附件">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                </button>
+                <input type="file" id="chatFileInput" multiple hidden
+                       accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.xml,.html,.htm,.yaml,.yml,.js,.mjs,.ts,.tsx,.py,.css,.sh,.sql">
+                <button type="button" class="chat-icon-btn" id="chatMicBtn" title="语音输入" aria-label="语音输入">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+                </button>
+                <span class="chat-input-hint">Enter 发送，Shift+Enter 换行</span>
+                <button type="submit" class="chat-send" id="chatSendBtn" disabled title="发送" aria-label="发送">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+                <button type="button" class="chat-stop" id="chatStopBtn" hidden title="停止" aria-label="停止">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="chat-context-hint" id="chatContextHint"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>

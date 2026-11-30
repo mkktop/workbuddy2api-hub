@@ -1702,6 +1702,7 @@ function switchMainTab(tab, {initial = false} = {}){
   try { localStorage.setItem(MAIN_TAB_STORE, tab); } catch(e){}
   const pageByKey = {
     overview: document.getElementById('pageOverview'),
+    chat: document.getElementById('pageChat'),
     runtime: document.getElementById('pageRuntime'),
     gateway: document.getElementById('pageGateway'),
     accounts: document.getElementById('pageAccounts'),
@@ -1725,6 +1726,7 @@ function switchMainTab(tab, {initial = false} = {}){
     renderConsoleUsageChart(CONSOLE_INSIGHT_ROWS);
     refresh();
   }
+  if(tab === 'chat' && typeof loadChatPage === 'function') loadChatPage();
   if(tab === 'accounts' || tab === 'gateway' || tab === 'agents') updateUI();
   if(tab === 'gateway'){ loadModels(); loadAgentModelSelection(); }
   if(channelEnabled('codearts') && (tab === 'overview' || tab === 'runtime'
