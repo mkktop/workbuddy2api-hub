@@ -1287,30 +1287,42 @@ def _http_detail(exc, limit=400):
 
 def _create_session(base, edition, token, body, timeout=60, opener=None):
     url = base + "/chat_sessions"
-    try:
-        response = _open(url, _web_headers(edition, token, stream=False),
-                         body, timeout=timeout, opener=opener)
-    except HTTPError as exc:
-        status = exc.code
-        detail = _http_detail(exc)
-        _close_quietly(exc)
-        if status in (401, 403):
-            raise _error(url, 401, "Trae 拒绝了当前凭证") from None
-        if status == 429:
-            raise _error(url, 429, "Trae 账号并发或额度已满", retry_account=True) from None
-        if status == 400:
-            raise _error(url, 400, "Trae 拒绝了模型或请求参数" +
-                         (": " + detail if detail else "")) from None
-        raise _error(url, 502, "Trae 会话创建失败 (%s)%s" % (
-            status, ": " + detail if detail else ""), retry_account=True) from None
-    except (URLError, OSError):
-        raise _error(url, 502, "无法连接 Trae 上游", retry_account=True) from None
-    with response:
-        payload = _read_json(response, url)
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-    session_id = str(data.get("chat_session_id") or "")
-    message_id = str(data.get("message_id") or "")
-    if not session_id or not message_id:
+    # 账号上一回合尚未在上游收尾时，create 会回 409 operation_in_progress
+    # （code 991210，retry_after_seconds≥1）。客户端的重试比这快得多，等是等
+    # 不来的，所以这里按上游给的节奏做有界退避重试；仍占用则回 429 可重试。
+    for attempt in range(4):
+        if attempt:
+            time.sleep(0.8 * attempt)
+        try:
+            response = _open(url, _web_headers(edition, token, stream=False),
+                             body, timeout=timeout, opener=opener)
+        except HTTPError as exc:
+            status = exc.code
+            detail = _http_detail(exc)
+            _close_quietly(exc)
+            if status == 409 and ("operation_in_progress" in detail
+                                  or "991210" in detail) and attempt < 3:
+                continue
+            if status in (401, 403):
+                raise _error(url, 401, "Trae 拒绝了当前凭证") from None
+            if status == 429 or status == 409:
+                raise _error(url, 429,
+                             "Trae 账号有回合仍在进行或并发已满，请稍后重试",
+                             retry_account=True) from None
+            if status == 400:
+                raise _error(url, 400, "Trae 拒绝了模型或请求参数" +
+                             (": " + detail if detail else "")) from None
+            raise _error(url, 502, "Trae 会话创建失败 (%s)%s" % (
+                status, ": " + detail if detail else ""), retry_account=True) from None
+        except (URLError, OSError):
+            raise _error(url, 502, "无法连接 Trae 上游", retry_account=True) from None
+        with response:
+            payload = _read_json(response, url)
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        session_id = str(data.get("chat_session_id") or "")
+        message_id = str(data.get("message_id") or "")
+        if session_id and message_id:
+            return session_id, message_id
         code = payload.get("code")
         message = payload.get("message") or payload.get("msg") or ""
         text = "Trae 会话创建失败"
@@ -1321,7 +1333,6 @@ def _create_session(base, edition, token, body, timeout=60, opener=None):
             # 把原始回包前一段带上，否则只剩一句无法定位的失败。
             text += "：" + json.dumps(payload, ensure_ascii=False)[:300]
         raise _error(url, 502, text.strip())
-    return session_id, message_id
 
 
 # --------------------------------------------------------------------- 事件流

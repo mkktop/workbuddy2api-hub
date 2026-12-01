@@ -77,6 +77,8 @@ class FakeTrae(object):
         self.pay_status = 200
         self.catalog_status = 200
         self.create_429_first = False
+        self.create_409_left = 0
+        self.create_calls = 0
         self.pay = {"code": 0, "is_credits_billing": True,
                     "user_pay_identity_str": "Pro",
                     "user_entitlement_pack_list": [
@@ -123,11 +125,19 @@ class FakeTrae(object):
                 if self.path.startswith("/cloudide/api/v3/trae/oauth/ExchangeToken"):
                     return self._send(200, outer.exchange_token or {})
                 if self.path == "/api/remote/v1/chat_sessions":
-                    if outer.create_status != 200:
-                        return self._send(outer.create_status, {"error": "nope"})
+                    outer.create_calls += 1
+                    if outer.create_409_left > 0:
+                        outer.create_409_left -= 1
+                        return self._send(409, {
+                            "code": 991210,
+                            "error": {"reason": "operation_in_progress",
+                                      "retry_after_seconds": 1},
+                            "message": "operation_in_progress"})
                     if outer.create_429_first:
                         outer.create_429_first = False
                         return self._send(429, {"error": "busy"})
+                    if outer.create_status != 200:
+                        return self._send(outer.create_status, {"error": "nope"})
                     return self._send(200, {"code": 0, "data": {
                         "chat_session_id": "s1", "message_id": "m1"}})
                 if self.path.endswith("/stop"):
@@ -536,6 +546,29 @@ class TraeProtocolTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             T._resolve_model(self.config(), {}, "Kimi-K3", self.dir)
         self.assertEqual(caught.exception.code, 503)
+
+    def test_create_409_in_progress_retries_then_succeeds(self):
+        # 账号上一回合还在收尾时 create 回 409 operation_in_progress：
+        # 按上游 retry_after 做有界退避重试，第 3 次成功，客户端无感。
+        self.fake.create_409_left = 2
+        chunks, _account, _effort = self.chat({
+            "model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        self.assertEqual(self.fake.create_calls, 3)
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "hello")
+
+    def test_persistent_409_maps_to_retryable_429(self):
+        from urllib.error import HTTPError
+        self.fake.create_409_left = 99
+        started = time.monotonic()
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "Kimi-K3",
+                       "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(caught.exception.code, 429)
+        self.assertGreaterEqual(time.monotonic() - started, 4.0)
+        self.assertEqual(self.fake.create_calls, 4)
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
