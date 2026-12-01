@@ -780,13 +780,7 @@ function renderProviderAccountCards(rows, realm, accounts){
       + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button></div></div>'
-      + '<div class="provider-account-body">'
-      + (realm === 'trae' ? '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'
-        + '<span class="set-desc">出口</span>' + traeSlotSelectHtml(account)
-        + '<span class="set-desc">权重</span><input type="number" min="1" max="100" step="1" value="'
-        + esc(String(account.weight || 1)) + '" style="width:64px" title="权重越高接单越多（1-100）"'
-        + ' onchange="traeSetWeight(this, \'' + esc(account.uid) + '\')"></div>' : '')
-      + '<div class="provider-account-usage"><h4>网关累计用量</h4>'
+      + '<div class="provider-account-body"><div class="provider-account-usage"><h4>网关累计用量</h4>'
       + '<dl><div><dt>请求</dt><dd data-account-metric="requests">—</dd></div>'
       + '<div><dt>Token</dt><dd data-account-metric="total_tokens">—</dd></div>'
       + '<div><dt>缓存命中率</dt><dd data-account-metric="cache">—</dd></div></dl></div>'
@@ -938,6 +932,96 @@ async function traeSetWeight(el, uid){
   }
 }
 
+// Trae 账号表：与 WB 账号表同构（状态/账号/出口/权重/积分/请求/Token/缓存/操作）。
+// 数据源是 settings 里的 trae 账号行（trae_accounts），用量与积分分别来自
+// USAGE_BY_ACCOUNT 与 ACCOUNT_RESOURCE_CACHE —— 和 WB 表吃同一份聚合。
+const TRAE_CREDITS_AUTO = new Set();
+
+function traeCreditData(uid){
+  const state = ACCOUNT_RESOURCE_CACHE.get('trae:' + uid);
+  if(state?.data && (state.data.remaining != null || state.data.unlimited)) return state.data;
+  return traeAccounts().find(a => a.uid === uid)?.credits || null;
+}
+
+function traeCreditCellHtml(account){
+  const uidAttr = esc(String(account.uid || '').replace(/[^\w.@-]/g, ''));
+  const data = traeCreditData(account.uid);
+  const main = data
+    ? '<b>' + esc(data.remaining || '—') + '</b><span class="credit-total">/ '
+      + esc(data.total || '—') + '</span>'
+    : '<span class="dim-text">未查询</span>';
+  const button = '<button type="button" class="acct-link"'
+    + ' onclick="traeRefreshCredits(&quot;' + uidAttr + '&quot;, this)" title="'
+    + (data ? '点击刷新官方积分余额' : '点击查询官方积分余额') + '">'
+    + (data ? '刷新' : '查询') + '</button>';
+  return '<div class="credit-stack"><div class="credit-main">' + main
+    + '</div><div class="credit-meta">' + button + '</div></div>';
+}
+
+function traeUpdateCreditCell(uid){
+  const account = traeAccounts().find(a => a.uid === uid);
+  const cell = document.querySelector('[data-trae-credit="' + uid + '"]');
+  if(account && cell) cell.innerHTML = traeCreditCellHtml(account);
+}
+
+async function traeRefreshCredits(uid, button){
+  const account = traeAccounts().find(a => a.uid === uid);
+  if(!account) return;
+  if(button) button.disabled = true;
+  try{
+    await fetchProviderAccountResource('trae', account, true);
+    traeUpdateCreditCell(uid);
+  }catch(error){
+    toast('积分查询失败: ' + error.message, 'bad');
+  }finally{
+    if(button) button.disabled = false;
+  }
+}
+
+function traeAccountRow(a, now){
+  const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
+  const usage = USAGE_BY_ACCOUNT[a.uid] || {};
+  const expired = !!(a.expires_at && a.expires_at * 1000 <= now);
+  const state = !a.enabled
+    ? '<span class="badge off st">已停用</span>'
+    : expired ? '<span class="badge bad st" title="JWT 已过期；有 refresh token 时会在下次请求前自动续期">凭证已过期</span>'
+    : '<span class="badge ok st">可用</span>';
+  const expDays = a.expires_at
+    ? Math.max(0, Math.ceil((a.expires_at * 1000 - now) / 86400000)) : null;
+  const expText = expDays == null ? '' : '到期：' + expDays + 'd';
+  const edition = a.edition === 'sg'
+    ? '<span class="badge mini">国际站</span>'
+    : '<span class="badge mini">中国站</span>';
+  const weight = Math.max(1, Math.min(100, Number(a.weight || 1) || 1));
+  let weightOpts = '';
+  for(let i = 1; i <= 10; i++){
+    weightOpts += '<option value="' + i + '"' + (weight === i ? ' selected' : '') + '>' + i + '</option>';
+  }
+  if(weight > 10) weightOpts += '<option value="' + weight + '" selected>' + weight + '</option>';
+  const cachePct = usage.prompt_tokens > 0
+    ? pct((usage.cached_tokens || 0) / usage.prompt_tokens * 100) : '—';
+  return '<tr data-provider-account="' + uidAttr + '" data-account-realm="trae">'
+    + '<td class="acct-state">' + state + '</td>'
+    + '<td class="acct-main"><div class="provider-account-name"><h3>' + esc(a.name) + '</h3>'
+    + edition + '</div>'
+    + '<div class="set-desc">' + esc(String(a.uid || '').slice(0, 18))
+    + (expText ? ' · ' + expText : '') + '</div></td>'
+    + '<td class="acct-slot">' + traeSlotSelectHtml(a) + '</td>'
+    + '<td class="acct-weight"><select class="mini-select"'
+    + ' onchange="traeSetWeight(this, \'' + uidAttr + '\')">' + weightOpts + '</select></td>'
+    + '<td class="acct-credit" data-trae-credit="' + uidAttr + '">'
+    + traeCreditCellHtml(a) + '</td>'
+    + '<td class="num">' + esc(fmt(usage.requests || 0)) + '</td>'
+    + '<td class="num">' + esc(fmt(usage.total_tokens || 0)) + '</td>'
+    + '<td class="num">' + esc(cachePct) + '</td>'
+    + '<td class="acct-actions"><div class="sec-tools">'
+    + '<button type="button" class="sec mini" onclick="editTraeAccount(\'' + uidAttr + '\')">编辑</button>'
+    + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">'
+    + (a.enabled ? '停用' : '启用') + '</button>'
+    + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button>'
+    + '</div></td></tr>';
+}
+
 function renderTraeAccounts(realm){
   const accounts = traeAccounts();
   const count = document.getElementById('tabTraeAccounts');
@@ -950,11 +1034,36 @@ function renderTraeAccounts(realm){
     status.textContent = accounts.length + ' 个账号 · ' + active + ' 个已启用 · '
       + live + ' 个凭证有效';
   }
-  const rows = document.getElementById('traeAccountRows');
-  if(!rows || realm !== 'trae') return;
-  // 账号卡片的站点徽标复用 region 字段：cn → 中国站，sg → 国际站。
-  const cards = accounts.map(account => ({...account, region: account.edition}));
-  renderProviderAccountCards(rows, 'trae', cards);
+  const box = document.getElementById('traeAccountTable');
+  if(!box || realm !== 'trae') return;
+  if(!accounts.length){
+    box.innerHTML = '<div class="empty-state"><div class="empty-title">还没有 Trae 账号</div>'
+      + '<div class="empty-text">用「浏览器授权登录」或「手工填写凭证」添加一个，'
+      + '之后 trae/ 前缀模型的请求都会走它</div></div>';
+    return;
+  }
+  const now = Date.now();
+  const tableHtml = body => '<div class="table-wrap"><table class="data-cards account-cards"><thead><tr>'
+    + '<th class="acct-state">状态</th>'
+    + '<th class="acct-main">账号</th>'
+    + '<th class="acct-slot">出口</th>'
+    + '<th class="acct-weight">权重</th>'
+    + '<th class="acct-credit">积分</th>'
+    + '<th class="num">请求</th>'
+    + '<th class="num">Token</th>'
+    + '<th class="num">缓存</th>'
+    + '<th class="acct-actions">操作</th>'
+    + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  box.innerHTML = tableHtml(accounts.map(a => traeAccountRow(a, now)).join(''));
+  // 没查过积分的账号自动补一次（TTL 门控在 fetchProviderAccountResource 里），
+  // 结果回来后只更新对应单元格，不整表重画。
+  accounts.forEach(a => {
+    if(traeCreditData(a.uid) || TRAE_CREDITS_AUTO.has(a.uid)) return;
+    TRAE_CREDITS_AUTO.add(a.uid);
+    fetchProviderAccountResource('trae', a, false).then(() => {
+      traeUpdateCreditCell(a.uid);
+    }).catch(() => {});
+  });
 }
 
 function editTraeAccount(uid = ''){
