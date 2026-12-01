@@ -121,6 +121,12 @@ check(!!chat, 'dashboard.html 里应导出 window.WB_CHAT');
   check(models.length === 2, '应只保留两个可用条目', JSON.stringify(models.map(m => m.id)));
   check(models[0].id === 'wb-intl/a' && models[1].id === 'minimax/c',
     '缺少 gateway_operations 时按可用处理', JSON.stringify(models.map(m => m.id)));
+  check(chat.modelOptionLabel({route_id: 'wb-cn', name: 'Hy4 preview'}) === 'wb-cn · Hy4 preview',
+    '模型选项应带渠道前缀');
+  check(chat.modelOptionLabel({route_id: 'trae', upstream_model: 'glm-5'}) === 'trae · glm-5',
+    '没有显示名时用上游模型名');
+  check(chat.modelOptionLabel({name: '无路由模型'}) === '无路由模型',
+    '没有 route_id 时不加前缀');
 }
 
 /* ---- 5. 标题 / 裁剪 / 附件类型 / 朗读文本 -------------------------- */
@@ -170,6 +176,8 @@ check(!!chat, 'dashboard.html 里应导出 window.WB_CHAT');
   check(/html\[data-main-tab="chat"\] #nextSidebar/.test(html),
     '对话页应隐藏面板侧栏，独占全屏');
   check(html.includes('今天有什么可以帮到你？'), '缺少对话页欢迎语');
+  check(html.includes('智能AI对话'), '对话页品牌名应为智能AI对话');
+  check(/caret-color:var\(--chat-brand\)/.test(html), '输入框光标应使用品牌蓝');
 
   const navAt = html.indexOf('<nav class="next-nav"');
   const navBlock = html.slice(navAt, html.indexOf('</nav>', navAt));

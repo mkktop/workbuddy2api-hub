@@ -332,6 +332,7 @@
     parseSSE: parseSSE,
     buildRequestMessages: buildRequestMessages,
     filterChatModels: filterChatModels,
+    modelOptionLabel: modelOptionLabel,
     titleFromText: titleFromText,
     trimConversation: trimConversation,
     stripMarkdown: stripMarkdown,
@@ -961,6 +962,14 @@
     return route;
   }
 
+  /* 选项里直接带上渠道前缀：下拉框收起时也看得出模型属于哪个渠道。 */
+  function modelOptionLabel(entry){
+    if(!entry || typeof entry !== 'object') return '';
+    var name = entry.name || entry.upstream_model || entry.id || '';
+    var route = entry.route_id || '';
+    return route ? route + ' · ' + name : String(name);
+  }
+
   function translateUi(text){
     try{
       var lang = WB_I18N.current();
@@ -1053,8 +1062,8 @@
       groups[route].forEach(function(entry){
         var option = document.createElement('option');
         option.value = entry.id;
-        option.textContent = entry.name || entry.upstream_model || entry.id;
-        if(entry.description) option.title = entry.description;
+        option.textContent = modelOptionLabel(entry);
+        option.title = entry.id + (entry.description ? '\n' + entry.description : '');
         group.appendChild(option);
       });
       select.appendChild(group);

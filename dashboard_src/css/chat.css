@@ -660,6 +660,8 @@ html[data-theme="dark"] #pageChat{
   transition:border-color .2s ease;
 }
 .chat-input-wrap:focus-within{border-color:var(--chat-border)!important}
+#pageChat #chatInput,
+#pageChat .chat-conv-rename{caret-color:var(--chat-brand)}
 #pageChat #chatInput{
   width:100%;
   min-height:48px;
