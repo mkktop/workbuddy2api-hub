@@ -12940,7 +12940,7 @@ def runtime_settings_view():
             "created_at": entry.get("created_at") or "",
             "deleted_at": entry.get("deleted_at") or "",
         })
-    return {
+    view = {
         "panel_password_is_default": wb_settings.panel_password_is_default(ACCOUNTS_DIR),
         "api_key_set": bool(key),
         "api_key_set_by_panel": API_KEY_FILE_SET,
@@ -13089,6 +13089,16 @@ def runtime_settings_view():
         "settings_file": wb_settings.settings_path(ACCOUNTS_DIR),
         "version": "2.4.6",
     }
+    # Trae 的积分走缓存展示；快照顺手触发一次后台刷新（有 TTL 节流），
+    # 面板下一次拉取就能看到新数值，不需要手动点「刷新余额」。
+    try:
+        if wb_settings.trae_configured(ACCOUNTS_DIR):
+            wb_trae.refresh_credits_async(ACCOUNTS_DIR)
+    except Exception:
+        pass
+    return view
+
+
 def current_account():
     """Account used for display purposes (health / usage summaries)."""
     return representative_account(scope=_representative_text_scope())

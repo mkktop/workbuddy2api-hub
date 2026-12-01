@@ -74,6 +74,7 @@ class FakeTrae(object):
             ("[DONE]", ""),
         ]
         self.exchange_token = None
+        self.pay_status = 200
         self.pay = {"code": 0, "is_credits_billing": True,
                     "user_pay_identity_str": "Pro",
                     "user_entitlement_pack_list": [
@@ -127,6 +128,8 @@ class FakeTrae(object):
                 if self.path.endswith("/stop"):
                     return self._send(200, {"code": 0})
                 if self.path == "/trae/api/v2/pay/ide_user_ent_usage":
+                    if outer.pay_status != 200:
+                        return self._send(outer.pay_status, {"error": "x"})
                     return self._send(200, outer.pay)
                 return self._send(404, {"error": "not found"})
 
@@ -457,6 +460,19 @@ class TraeProtocolTests(unittest.TestCase):
         data = wb_channel_accounts.balance(self.dir, "trae", account["uid"])
         self.assertEqual(data["remaining"], "749.5")
         self.assertTrue(data["is_available"])
+
+    def test_credits_cache_feeds_public_accounts(self):
+        config = self.config()
+        account = config["accounts"][0]
+        T.credits(config, account, self.dir)
+        public = T.public_accounts(config)[0]
+        self.assertEqual(public["credits"]["remaining"], "749.5")
+        self.assertEqual(public["credits"]["total"], "1000")
+        # 刷新失败时保留上一份缓存，面板不至于闪成空。
+        self.fake.pay_status = 500
+        T.refresh_credits(config, self.dir, force=True)
+        self.assertEqual(T.public_accounts(config)[0]["credits"]["remaining"],
+                         "749.5")
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(

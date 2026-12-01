@@ -773,6 +773,8 @@ function renderProviderAccountCards(rows, realm, accounts){
       + '<div class="provider-account-head"><div class="provider-account-name"><h3>' + esc(account.name) + '</h3>'
       + (account.region ? '<span class="badge">' + (account.region === 'cn' ? '中国站' : '国际站') + '</span>' : '')
       + (account.expires_at ? '<span class="badge ' + (account.expires_at * 1000 > Date.now() ? 'ok">凭证有效' : 'off">凭证已过期') + '</span>' : '')
+      + (account.credits ? '<span class="badge" title="官方积分余额（剩余 / 总额）"><b>' + esc(account.credits.remaining || '—')
+        + '</b> / ' + esc(account.credits.total || '—') + ' 积分</span>' : '')
       + '<span class="badge st ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
       + '<div class="sec-tools">'
       + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'

@@ -38,6 +38,8 @@ ORIGINS = {"cn": "https://solo.trae.cn", "sg": "https://solo.trae.ai"}
 CLIENT_ID = "ono9krqynydwx5"
 AUTH_URL = "https://www.trae.cn/authorization"
 OAUTH_TTL = 600
+CREDITS_TTL = 600
+CREDITS_RETRY = 60
 REMOTE_PATH = "/api/remote/v1"
 MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
 DOCS_URL = "https://www.trae.cn/"
@@ -82,6 +84,8 @@ _refresh_locks = {}
 _catalog = {}
 _oauth = {}
 _oauth_lock = threading.Lock()
+_credits = {}
+_credits_thread = {"running": False}
 _dispatch_lock = threading.Lock()
 _dispatch_order = count()
 _last_used = {}
@@ -130,6 +134,7 @@ def public_accounts(config):
             "expires_at": account.get("expires_at") or None,
             "jwt_set": bool(account.get("jwt")),
             "refresh_set": bool(account.get("refresh_token")),
+            "credits": credits_cached(account["uid"]),
         })
     return rows
 
@@ -821,7 +826,65 @@ def credits(config, account, accounts_dir=None):
     payload = _with_token(account, config, accounts_dir, call)
     result = _parse_credits(payload)
     result["is_available"] = True
+    with _lock:
+        _credits[account["uid"]] = {"data": result, "at": time.monotonic(),
+                                    "failed": False}
     return result
+
+
+def credits_cached(uid):
+    """面板快照用的缓存值；没有成功拉过就返回 None，绝不阻塞网络。
+    刷新失败时保留上一份数据，只是让 TTL 退到快速重试档。"""
+    with _lock:
+        row = _credits.get(uid)
+    if row is None:
+        return None
+    return row.get("data") or None
+
+
+def refresh_credits(config, accounts_dir=None, *, force=False):
+    """刷新所有启用账号的积分缓存；失败保留上一份。"""
+    now = time.monotonic()
+    for account in active_accounts(config):
+        with _lock:
+            previous = _credits.get(account["uid"])
+        if previous and not force:
+            ttl = CREDITS_RETRY if previous.get("failed") else CREDITS_TTL
+            if now - previous["at"] < ttl:
+                continue
+        try:
+            credits(config, account, accounts_dir)
+        except (HTTPError, URLError, OSError, ValueError):
+            with _lock:
+                row = _credits.get(account["uid"])
+                if row is None:
+                    _credits[account["uid"]] = {"data": None, "at": now,
+                                                "failed": True}
+                else:
+                    row["at"] = now
+                    row["failed"] = True
+
+
+def refresh_credits_async(accounts_dir, *, force=False):
+    """面板快照顺手触发一次后台刷新；有 TTL 节流，跑着就不重复开线程。"""
+    with _lock:
+        if _credits_thread["running"]:
+            return
+        _credits_thread["running"] = True
+
+    def worker():
+        try:
+            config = wb_settings.trae_config(accounts_dir)
+            if configured(config):
+                refresh_credits(config, accounts_dir, force=force)
+        except Exception:
+            pass
+        finally:
+            with _lock:
+                _credits_thread["running"] = False
+
+    threading.Thread(target=worker, daemon=True,
+                     name="trae-credits-refresh").start()
 
 
 def _match_model(models, wanted):
