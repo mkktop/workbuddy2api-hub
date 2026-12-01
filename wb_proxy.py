@@ -23107,8 +23107,16 @@ def _text_channel_provider(channel):
             return wb_settings.trae_config(ACCOUNTS_DIR)
 
         def catalog():
-            wb_trae.refresh_catalog(config(), accounts_dir=ACCOUNTS_DIR)
-            return wb_trae.model_entries(config())
+            cfg = config()
+            wb_trae.refresh_catalog(cfg, accounts_dir=ACCOUNTS_DIR)
+            entries = wb_trae.model_entries(cfg)
+            if not entries:
+                # 目录拉空时按 503 catalog_unavailable 报给客户端（可重试），
+                # 不能落到 404 model_not_found 把回合判死。
+                raise RuntimeError("Trae 模型目录不可用："
+                                   + (wb_trae.catalog_last_error(cfg)
+                                      or "上游 /models 拉取失败"))
+            return entries
 
         account_ids = lambda: (a["uid"] for a in wb_trae.active_accounts(config()))
 

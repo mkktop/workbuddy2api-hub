@@ -664,15 +664,18 @@ def refresh_catalog(config, *, force=False, accounts_dir=None):
                 continue
         try:
             models = _fetch_catalogue(account, config, accounts_dir)
-            fetched_at, failed = time.time(), False
-        except (HTTPError, URLError, OSError, ValueError):
+            fetched_at, failed, error = time.time(), False, ""
+        except (HTTPError, URLError, OSError, ValueError) as exc:
             models = previous["models"] if previous else {}
-            fetched_at, failed = (previous["fetched_at"] if previous else None), True
+            fetched_at = previous["fetched_at"] if previous else None
+            failed = True
+            error = str(getattr(exc, "reason", "") or exc)[:200]
         # 取目录时可能刚轮换过 JWT（key 变了），落盘按最新凭证记账。
         with _lock:
             _catalog[_catalog_key(account, config)] = {
                 "models": models, "fetched_at": fetched_at,
-                "checked_at": time.monotonic(), "failed": failed}
+                "checked_at": time.monotonic(), "failed": failed,
+                "error": error}
 
 
 def _models_for(config):
@@ -759,6 +762,16 @@ def model_entries(config):
     return [_model_entry(name, descriptor) for name, descriptor in models.items()]
 
 
+def catalog_last_error(config):
+    """最近一次目录拉取失败的原因（多账号取第一个非空的）。"""
+    for account in active_accounts(config):
+        with _lock:
+            snapshot = _catalog.get(_catalog_key(account, config))
+        if snapshot and snapshot.get("failed") and snapshot.get("error"):
+            return snapshot["error"]
+    return ""
+
+
 def catalog_meta(config):
     snapshots = []
     for account in active_accounts(config):
@@ -771,6 +784,7 @@ def catalog_meta(config):
             "fetched_at": max((row["fetched_at"] for row in snapshots
                                if row.get("fetched_at")), default=None),
             "stale": any(row.get("failed") for row in snapshots),
+            "error": catalog_last_error(config),
             "official_models": list(_models_for(config))}
 
 
@@ -955,13 +969,20 @@ def _resolve_model(config, account, model, accounts_dir):
         models = _models_for(config)
     descriptor = _match_model(models, wanted)
     if descriptor is None and not models:
-        # 目录还没拿到（首次启动 / 刚加账号）时才强制再拉一次；目录里就是
-        # 没有这个模型时直接 400，别让每个错误请求都付一次上游超时。
+        # 目录还没拿到（首次启动 / 刚加账号）时才强制再拉一次。
         refresh_catalog(config, force=True, accounts_dir=accounts_dir)
-        descriptor = _match_model(_models_for(config), wanted)
+        models = _models_for(config)
+        descriptor = _match_model(models, wanted)
+    if descriptor is None and not models:
+        # 目录整体不可用（拉取失败 / 从未成功）：这是 503 可重试，绝不能谎报
+        # 成 404 model_not_found 让客户端把回合判死。
+        detail = catalog_last_error(config) or "上游 /models 拉取失败"
+        raise _error(API_HOSTS[DEFAULT_EDITION], 503,
+                     "Trae 模型目录不可用：" + detail, retry_account=True)
     if descriptor is None:
         raise _error(API_HOSTS[DEFAULT_EDITION], 400,
-                     "Trae 账号下没有该模型：" + wanted)
+                     "Trae 账号下没有该模型：" + wanted
+                     + "（目录共 %d 个）" % len(models))
     return descriptor
 
 

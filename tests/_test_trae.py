@@ -75,6 +75,7 @@ class FakeTrae(object):
         ]
         self.exchange_token = None
         self.pay_status = 200
+        self.catalog_status = 200
         self.create_429_first = False
         self.pay = {"code": 0, "is_credits_billing": True,
                     "user_pay_identity_str": "Pro",
@@ -140,6 +141,8 @@ class FakeTrae(object):
             def do_GET(self):
                 outer.requests.append((self.command, self.path, dict(self.headers), b""))
                 if self.path.startswith("/api/remote/v1/models"):
+                    if outer.catalog_status != 200:
+                        return self._send(outer.catalog_status, {"error": "x"})
                     return self._send(200, outer.catalog)
                 if "/chat_sessions/" in self.path and self.path.endswith(
                         self.path) and "/events" in self.path:
@@ -514,6 +517,26 @@ class TraeProtocolTests(unittest.TestCase):
         self.assertNotEqual(account.uid, uid1)
         self.assertTrue(T._cooling({"uid": uid1}))
 
+    def test_catalog_failure_surfaces_as_unavailable(self):
+        from urllib.error import HTTPError
+        # 目录拉取失败：快照保留上次结果并记下原因，绝不能把空目录谎报成
+        # 404 model_not_found。
+        T.refresh_catalog(self.config(), force=True, accounts_dir=self.dir)
+        ok_snapshot = T._models_for(self.config())
+        self.assertTrue(ok_snapshot)
+        self.fake.catalog_status = 500
+        T.refresh_catalog(self.config(), force=True, accounts_dir=self.dir)
+        meta = T.catalog_meta(self.config())
+        self.assertTrue(meta["stale"])
+        self.assertTrue(meta["error"])
+        # 快照还在：老模型照常可解析。
+        self.assertIn("Kimi-K3", T._models_for(self.config()))
+        # 整目录为空时按 503 报（可重试），而不是 400/404。
+        T._catalog.clear()
+        with self.assertRaises(HTTPError) as caught:
+            T._resolve_model(self.config(), {}, "Kimi-K3", self.dir)
+        self.assertEqual(caught.exception.code, 503)
+
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
             self.config(), {"model": "Kimi-K3",
@@ -730,6 +753,30 @@ class TraeGatewayTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(json.loads(response.read().decode("utf-8"))["status"],
                          "done")
+
+    def test_gateway_catalog_failure_is_503(self):
+        # 目录拉不到时，网关必须回 503 catalog_unavailable（可重试），
+        # 不能回落 404 model_not_found 把客户端的回合判死。
+        self.fake.catalog_status = 500
+        T._catalog.clear()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
+                                          timeout=20)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/v1/chat/completions", json.dumps({
+            "model": "trae/Kimi-K3", "stream": False,
+            "messages": [{"role": "user", "content": "hi"}]}),
+            {"Content-Type": "application/json",
+             "Authorization": "Bearer " + KEY})
+        response = conn.getresponse()
+        body = response.read().decode("utf-8")
+        self.assertEqual(response.status, 503)
+        self.assertIn("catalog_unavailable", body)
+        self.fake.catalog_status = 200
+        T._catalog.clear()
+        status, _body, _ctype = self.request({
+            "model": "trae/Kimi-K3", "stream": False,
+            "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(status, 200)
 
     def test_models_listing_uses_trae_route(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port,
