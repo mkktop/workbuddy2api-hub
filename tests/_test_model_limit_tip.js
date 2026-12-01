@@ -52,8 +52,11 @@ const fmtAt = e => { const d = new Date(e * 1000);
 
 // 表头列数是硬约定：改表头不同步这里，胶囊就会只跨一半、重新被切。
 // 表头由 renderAccounts() 用字符串拼出来，所以从那段源码里数，而不是整页数
-// （整页有 35 个 th，会把别的表一起算进来）。
-const theadSrc = script.match(/table class="data-cards account-cards"><thead><tr>'([\s\S]*?)<\/tr><\/thead>/);
+// （整页有 35 个 th，会把别的表一起算进来）。锚定 renderAccounts 而不是全局
+// 首个匹配：Trae 等新渠道的账号表用了同名 class 且排在脚本更前面，不能让
+// 它们顶替 WB 表来数列数。
+const scriptFromRender = script.slice(script.indexOf('function renderAccounts'));
+const theadSrc = scriptFromRender.match(/table class="data-cards account-cards"><thead><tr>'([\s\S]*?)<\/tr><\/thead>/);
 check('抓到账号表的表头源码', !!theadSrc, 'renderAccounts 的表头条目变了？');
 // 工作台重排（2026-11）：表头从 12 列减到 11 列——「版本」列并进账号格（一个视图
 // 只有一个版本），「今日用量」的三个小列保持独立。续行的 colspan 跟着表头走。

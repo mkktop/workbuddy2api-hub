@@ -1043,7 +1043,7 @@ function renderTraeAccounts(realm){
     return;
   }
   const now = Date.now();
-  const tableHtml = body => '<div class="table-wrap"><table class="data-cards account-cards"><thead><tr>'
+  const tableHtml = body => '<div class="table-wrap"><table class="data-cards account-cards trae-accounts"><thead><tr>'
     + '<th class="acct-state">状态</th>'
     + '<th class="acct-main">账号</th>'
     + '<th class="acct-slot">出口</th>'
