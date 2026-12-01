@@ -741,10 +741,15 @@ def _clean_trae_account(account):
         return None
     edition = account.get("edition") if account.get("edition") in TRAE_EDITIONS else "cn"
     expires_at = account.get("expires_at")
+    proxy_slot = str(account.get("proxy_slot") or "").strip()[:64]
+    weight = account.get("weight")
     return {"uid": account["uid"], "name": str(account.get("name") or account["uid"])[:80],
             "enabled": account.get("enabled") is not False,
             "edition": edition, "jwt": jwt, "refresh_token": refresh,
             "user_id": user_id,
+            "proxy_slot": proxy_slot,
+            "weight": weight if isinstance(weight, int)
+            and not isinstance(weight, bool) and 1 <= weight <= 100 else 1,
             "expires_at": int(expires_at) if type(expires_at) in (int, float)
             and expires_at > 0 else None}
 
@@ -818,10 +823,16 @@ def set_trae_account(accounts_dir, patch):
             expires_at = wb_trae.jwt_expiry(jwt)
             if not expires_at and jwt == current.get("jwt"):
                 expires_at = current.get("expires_at")
+            proxy_slot = patch.get("proxy_slot", current.get("proxy_slot", ""))
+            proxy_slot = proxy_slot.strip()[:64] if isinstance(proxy_slot, str) else ""
+            weight = patch.get("weight", current.get("weight", 1))
+            weight = weight if isinstance(weight, int) and not isinstance(weight, bool) \
+                and 1 <= weight <= 100 else 1
             updated = {"uid": uid or "trae-" + secrets.token_hex(8),
                        "name": name.strip() or "Trae", "enabled": enabled,
                        "edition": edition, "jwt": jwt, "refresh_token": refresh,
                        "user_id": user_id or wb_trae.jwt_identity(jwt),
+                       "proxy_slot": proxy_slot, "weight": weight,
                        "expires_at": int(expires_at) if expires_at else None}
             if existing is None:
                 accounts.append(updated)

@@ -75,6 +75,7 @@ class FakeTrae(object):
         ]
         self.exchange_token = None
         self.pay_status = 200
+        self.create_429_first = False
         self.pay = {"code": 0, "is_credits_billing": True,
                     "user_pay_identity_str": "Pro",
                     "user_entitlement_pack_list": [
@@ -123,6 +124,9 @@ class FakeTrae(object):
                 if self.path == "/api/remote/v1/chat_sessions":
                     if outer.create_status != 200:
                         return self._send(outer.create_status, {"error": "nope"})
+                    if outer.create_429_first:
+                        outer.create_429_first = False
+                        return self._send(429, {"error": "busy"})
                     return self._send(200, {"code": 0, "data": {
                         "chat_session_id": "s1", "message_id": "m1"}})
                 if self.path.endswith("/stop"):
@@ -206,6 +210,18 @@ class TraeSettingsTests(unittest.TestCase):
         S.set_trae_account(self.dir, {"jwt": jwt})
         with self.assertRaises(ValueError):
             S.set_trae_account(self.dir, {"jwt": jwt})
+
+    def test_proxy_slot_and_weight_roundtrip(self):
+        S.set_trae_account(self.dir, {"jwt": make_jwt("user-w"),
+                                      "weight": 25, "proxy_slot": "slot-1"})
+        account = S.trae_config(self.dir)["accounts"][0]
+        self.assertEqual(account["weight"], 25)
+        self.assertEqual(account["proxy_slot"], "slot-1")
+        S.set_trae_account(self.dir, {"uid": account["uid"], "weight": 0})
+        self.assertEqual(S.trae_config(self.dir)["accounts"][0]["weight"], 1)
+        public = T.public_accounts(S.trae_config(self.dir))[0]
+        self.assertEqual(public["weight"], 1)
+        self.assertEqual(public["proxy_slot"], "slot-1")
 
     def test_delete_and_token_update(self):
         S.set_trae_account(self.dir, {"jwt": make_jwt("user-1")})
@@ -473,6 +489,30 @@ class TraeProtocolTests(unittest.TestCase):
         T.refresh_credits(config, self.dir, force=True)
         self.assertEqual(T.public_accounts(config)[0]["credits"]["remaining"],
                          "749.5")
+
+    def test_weighted_dispatch_and_cooldown(self):
+        uid1 = S.trae_config(self.dir)["accounts"][0]["uid"]
+        S.set_trae_account(self.dir, {"uid": uid1, "weight": 10})
+        S.set_trae_account(self.dir, {"name": "备用",
+                                      "jwt": make_jwt("user-2", 3600),
+                                      "refresh_token": "refresh-second-1",
+                                      "weight": 1})
+        T._wrr.clear()
+        T._cooldown.clear()
+        # 权重 10 : 1 → 平滑加权轮询先给重号连发 10 单，再给轻号 1 单。
+        order = T._weighted_order([
+            {"uid": "a", "weight": 10}, {"uid": "b", "weight": 1}])
+        sequence = [row["uid"] for row in order]
+        # 平滑加权轮询按比例分配（10:1），且把 b 摊开而不是堆在尾部。
+        self.assertEqual(sequence.count("a"), 10)
+        self.assertEqual(sequence.count("b"), 1)
+        self.assertEqual(sequence[0], "a")
+        # 重号被 429 打进冷却：本次请求自动切到另一个账号。
+        self.fake.create_429_first = True
+        _chunks, account, _effort = self.chat({
+            "model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertNotEqual(account.uid, uid1)
+        self.assertTrue(T._cooling({"uid": uid1}))
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(

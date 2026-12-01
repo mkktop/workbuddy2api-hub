@@ -780,7 +780,13 @@ function renderProviderAccountCards(rows, realm, accounts){
       + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button></div></div>'
-      + '<div class="provider-account-body"><div class="provider-account-usage"><h4>网关累计用量</h4>'
+      + '<div class="provider-account-body">'
+      + (realm === 'trae' ? '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">'
+        + '<span class="set-desc">出口</span>' + traeSlotSelectHtml(account)
+        + '<span class="set-desc">权重</span><input type="number" min="1" max="100" step="1" value="'
+        + esc(String(account.weight || 1)) + '" style="width:64px" title="权重越高接单越多（1-100）"'
+        + ' onchange="traeSetWeight(this, \'' + esc(account.uid) + '\')"></div>' : '')
+      + '<div class="provider-account-usage"><h4>网关累计用量</h4>'
       + '<dl><div><dt>请求</dt><dd data-account-metric="requests">—</dd></div>'
       + '<div><dt>Token</dt><dd data-account-metric="total_tokens">—</dd></div>'
       + '<div><dt>缓存命中率</dt><dd data-account-metric="cache">—</dd></div></dl></div>'
@@ -886,6 +892,50 @@ async function changeProviderAccount(button, remove){
 
 function traeAccounts(){
   return window.TRAE_ACCOUNTS || [];
+}
+
+// 出口与权重：绑定代理槽后，这个账号的所有上游请求（会话/事件/续期/目录）
+// 都走该出口；权重决定加权轮询的接单比例（1-100）。
+function traeSlotSelectHtml(a){
+  const current = a.proxy_slot || '';
+  const opts = ['<option value=""' + (current ? '' : ' selected') + '>直连</option>'];
+  const known = PROXY_SLOTS.some(s => s.id === current);
+  if(current && !known){
+    opts.push('<option value="" selected>已删除的槽位（直连）</option>');
+  }
+  opts.push.apply(opts, PROXY_SLOTS.map(s =>
+    '<option value="' + esc(s.id) + '"' + (s.id === current ? ' selected' : '') + '>'
+    + esc(s.label || s.name || s.id) + (s.enabled === false ? '（停用）' : '') + '</option>'));
+  const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
+  return '<select class="slot-select" onchange="traeSetProxy(&quot;' + uidAttr
+    + '&quot;, this.value, this)">' + opts.join('') + '</select>';
+}
+
+async function traeSetProxy(uid, slotId, el){
+  if(el) el.disabled = true;
+  try{
+    await applyTraeAccount({uid: uid, proxy_slot: slotId});
+    toast('出口已更新', 'ok');
+  }catch(error){
+    toast('出口更新失败: ' + error.message, 'bad');
+  }finally{
+    if(el) el.disabled = false;
+  }
+}
+
+async function traeSetWeight(el, uid){
+  const weight = Math.max(1, Math.min(100, Math.round(Number(el.value) || 1)));
+  el.value = String(weight);
+  const button = el;
+  button.disabled = true;
+  try{
+    await applyTraeAccount({uid: uid, weight: weight});
+    toast('权重已更新', 'ok');
+  }catch(error){
+    toast('权重更新失败: ' + error.message, 'bad');
+  }finally{
+    button.disabled = false;
+  }
 }
 
 function renderTraeAccounts(realm){

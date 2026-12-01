@@ -12,17 +12,16 @@
 import base64
 import binascii
 from hashlib import sha256
-from itertools import count
 import json
 import re
 import threading
 import time
 import uuid
+import urllib.request
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.parse import urlencode
 from http.client import HTTPException
-
 import wb_settings
 
 
@@ -87,8 +86,11 @@ _oauth_lock = threading.Lock()
 _credits = {}
 _credits_thread = {"running": False}
 _dispatch_lock = threading.Lock()
-_dispatch_order = count()
-_last_used = {}
+_wrr = {}          # uid -> 平滑加权轮询的当前权重
+_cooldown = {}     # uid -> 冷却截止（monotonic）
+COOLDOWN_SECONDS = 60
+OPENER_LOCK = threading.Lock()
+_OPENER_CACHE = {}
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -96,7 +98,25 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-_http = build_opener(_NoRedirect())
+def _opener(proxy=""):
+    """按代理 URL 取（并缓存）一个 opener；空串 = 直连。
+
+    直连刻意用空 ProxyHandler，忽略进程环境里的 HTTP_PROXY：没绑定槽位的
+    账号必须保持原来的直连行为，不能被环境变量悄悄改道（对齐 CodeArts）。
+    """
+    proxy = str(proxy or "").strip()
+    with OPENER_LOCK:
+        opener = _OPENER_CACHE.get(proxy)
+        if opener is None:
+            handlers = [_NoRedirect()]
+            if proxy:
+                handlers.append(urllib.request.ProxyHandler(
+                    {"http": proxy, "https": proxy}))
+            else:
+                handlers.append(urllib.request.ProxyHandler({}))
+            opener = build_opener(*handlers)
+            _OPENER_CACHE[proxy] = opener
+        return opener
 
 
 class TraeAccount:
@@ -134,6 +154,9 @@ def public_accounts(config):
             "expires_at": account.get("expires_at") or None,
             "jwt_set": bool(account.get("jwt")),
             "refresh_set": bool(account.get("refresh_token")),
+            "proxy_slot": account.get("proxy_slot") or "",
+            "weight": account.get("weight") if isinstance(account.get("weight"), int)
+            and account.get("weight") >= 1 else 1,
             "credits": credits_cached(account["uid"]),
         })
     return rows
@@ -256,10 +279,11 @@ def _web_headers(edition, token, *, stream):
     }
 
 
-def _open(url, headers, payload=None, timeout=60):
+def _open(url, headers, payload=None, timeout=60, *, opener=None):
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") \
         if payload is not None else None
-    return _http.open(Request(url, data=data, headers=headers), timeout=timeout)
+    client = opener if opener is not None else _opener("")
+    return client.open(Request(url, data=data, headers=headers), timeout=timeout)
 
 
 def _read_json(response, url, limit=2 * 1024 * 1024):
@@ -283,14 +307,33 @@ def _refresh_lock(uid):
         return gate
 
 
-def _exchange_token(auth_host, refresh_token, user_id="", client_id=CLIENT_ID):
+def _account_opener(account, config, accounts_dir=None):
+    """账号绑定了代理槽时返回该出口的 opener；未绑定返回 None（直连）。"""
+    slot = str(account.get("proxy_slot") or "").strip()
+    if not slot or not accounts_dir:
+        return None
+    try:
+        slots = wb_settings.proxy_slots(accounts_dir)
+    except Exception:
+        return None
+    for entry in slots:
+        if entry.get("id") == slot:
+            if entry.get("enabled") is False:
+                return None
+            return _opener(entry.get("url"))
+    return None
+
+
+def _exchange_token(auth_host, refresh_token, user_id="", client_id=CLIENT_ID,
+                    opener=None):
     """把 refresh token 换成新的 Cloud-IDE-JWT（ExchangeToken）。"""
     url = auth_host.rstrip("/") + "/cloudide/api/v3/trae/oauth/ExchangeToken"
     body = {"ClientID": client_id or CLIENT_ID, "RefreshToken": refresh_token,
             "ClientSecret": "-", "UserID": user_id}
     try:
         with _open(url, {"Content-Type": "application/json",
-                         "Accept": "application/json"}, body, timeout=30) as response:
+                         "Accept": "application/json"}, body, timeout=30,
+                   opener=opener) as response:
             payload = _read_json(response, url)
     except HTTPError as exc:
         _close_quietly(exc)
@@ -318,7 +361,8 @@ def _refresh_token(account, config, accounts_dir=None):
                      "Trae 凭证已过期，且没有 refresh token 可用")
     edition, auth_host, _base = _hosts(account, config)
     result = _exchange_token(auth_host, refresh_token,
-                             str(account.get("user_id") or ""))
+                             str(account.get("user_id") or ""),
+                             opener=_account_opener(account, config, accounts_dir))
     expires_at = result["expires_at"]
     updates = {"jwt": result["token"], "refresh_token": result["refresh_token"],
                "expires_at": int(expires_at) if expires_at else None}
@@ -584,7 +628,9 @@ def _fetch_catalogue(account, config, accounts_dir):
 
     def call(token):
         # 目录在 /v1/models 热路径上读，超时保持短；拿不到就沿用上次快照。
-        response = _open(url, _web_headers(edition, token, stream=False), timeout=8)
+        response = _open(url, _web_headers(edition, token, stream=False),
+                         timeout=8,
+                         opener=_account_opener(account, config, accounts_dir))
         try:
             with response:
                 return _read_json(response, url)
@@ -814,7 +860,8 @@ def credits(config, account, accounts_dir=None):
 
     def call(token):
         response = _open(url, _web_headers(edition, token, stream=False),
-                         body, timeout=20)
+                         body, timeout=20,
+                         opener=_account_opener(account, config, accounts_dir))
         with response:
             payload = _read_json(response, url)
         code = payload.get("code")
@@ -1217,11 +1264,11 @@ def _http_detail(exc, limit=400):
     return str(raw).strip()
 
 
-def _create_session(base, edition, token, body, timeout=60):
+def _create_session(base, edition, token, body, timeout=60, opener=None):
     url = base + "/chat_sessions"
     try:
         response = _open(url, _web_headers(edition, token, stream=False),
-                         body, timeout=timeout)
+                         body, timeout=timeout, opener=opener)
     except HTTPError as exc:
         status = exc.code
         detail = _http_detail(exc)
@@ -1739,11 +1786,12 @@ class _TraeChatStream:
             pass
 
 
-def _open_events(base, edition, token, session_id, message_id):
+def _open_events(base, edition, token, session_id, message_id, opener=None):
     url = "%s/chat_sessions/%s/events?reply_to_message_id=%s" % (
         base, session_id, message_id)
     try:
-        response = _open(url, _web_headers(edition, token, stream=True), timeout=300)
+        response = _open(url, _web_headers(edition, token, stream=True),
+                         timeout=300, opener=opener)
     except HTTPError as exc:
         status = exc.code
         _close_quietly(exc)
@@ -1761,13 +1809,13 @@ def _open_events(base, edition, token, session_id, message_id):
     return response
 
 
-def _stop_session(base, edition, token, session_id, message_id):
+def _stop_session(base, edition, token, session_id, message_id, opener=None):
     """客户端提前断开时通知上游停止本轮；best-effort，不抛错。"""
     url = base + "/chat_sessions/%s/stop" % session_id
     body = {"chat_session_id": session_id, "user_message_id": message_id}
     try:
         with _open(url, _web_headers(edition, token, stream=False), body,
-                   timeout=5) as response:
+                   timeout=5, opener=opener) as response:
             response.read(512)
     except Exception:
         pass
@@ -1775,6 +1823,7 @@ def _stop_session(base, edition, token, session_id, message_id):
 
 def _open_chat_once(config, account, payload, accounts_dir):
     edition, _auth_host, base = _hosts(account, config)
+    opener = _account_opener(account, config, accounts_dir)
     token = _token(account, config, accounts_dir)
     try:
         descriptor = _resolve_model(config, account, payload.get("model"), accounts_dir)
@@ -1783,26 +1832,73 @@ def _open_chat_once(config, account, payload, accounts_dir):
     body = _build_body(payload, account, descriptor, edition)
     session_id = message_id = None
     try:
-        session_id, message_id = _create_session(base, edition, token, body)
+        session_id, message_id = _create_session(base, edition, token, body,
+                                                 opener=opener)
     except HTTPError as exc:
         if exc.code != 401 or not account.get("refresh_token"):
             raise
         _close_quietly(exc)
         token = _token(account, config, accounts_dir, force=True)
-        session_id, message_id = _create_session(base, edition, token, body)
+        session_id, message_id = _create_session(base, edition, token, body,
+                                                 opener=opener)
     try:
-        response = _open_events(base, edition, token, session_id, message_id)
+        response = _open_events(base, edition, token, session_id, message_id,
+                                opener=opener)
     except HTTPError:
         # 回合已经建出来了却读不到事件流：主动停掉，别让它占着上游的并发槽
         #（solo agent 每账号只允许 2 个并行回合）。
-        _stop_session(base, edition, token, session_id, message_id)
+        _stop_session(base, edition, token, session_id, message_id, opener=opener)
         raise
     _custom, level = _apply_effort(descriptor, payload)
-    stop = lambda: _stop_session(base, edition, token, session_id, message_id)
+    stop = lambda: _stop_session(base, edition, token, session_id, message_id,
+                                 opener=opener)
     return _TraeChatStream(response, _Translator(
         descriptor.get("config_name") or payload.get("model"),
         allowed_tools=_declared_tool_names(payload.get("tools"))),
         on_close=stop), TraeAccount(account["uid"]), level
+
+
+def _weighted_order(accounts):
+    """平滑加权轮询（nginx 算法）：weight=10 的账号接 10 倍的活。
+
+    每个"调度周期"内按权重比例排定接单序列；跨请求时从上次余量继续，
+    长期比例精确等于权重比。
+    """
+    with _dispatch_lock:
+        weights = {}
+        current = {}
+        by_uid = {}
+        total = 0
+        for account in accounts:
+            weight = account.get("weight")
+            weight = weight if isinstance(weight, int) \
+                and not isinstance(weight, bool) and weight >= 1 else 1
+            weights[account["uid"]] = weight
+            total += weight
+            current[account["uid"]] = _wrr.get(account["uid"], 0)
+            by_uid[account["uid"]] = account
+        order = []
+        for _ in range(max(1, total)):
+            best = None
+            for account in accounts:
+                current[account["uid"]] += weights[account["uid"]]
+                if best is None or current[account["uid"]] > current[best]:
+                    best = account["uid"]
+            current[best] -= total
+            order.append(by_uid[best])
+        _wrr.update(current)
+    return order
+
+
+def _cooling(account):
+    with _dispatch_lock:
+        until = _cooldown.get(account["uid"])
+    return until is not None and until > time.monotonic()
+
+
+def _mark_cooling(account, seconds=COOLDOWN_SECONDS):
+    with _dispatch_lock:
+        _cooldown[account["uid"]] = time.monotonic() + seconds
 
 
 def open_chat(config, payload, *, allowed_accounts=None, accounts_dir=None,
@@ -1812,11 +1908,11 @@ def open_chat(config, payload, *, allowed_accounts=None, accounts_dir=None,
     base = API_HOSTS[DEFAULT_EDITION] + REMOTE_PATH
     if not config.get("enabled") or not accounts:
         raise _error(base, 503, "Trae 渠道未启用或没有可用账号")
-    # 最少使用优先：多账号时轮流接单，避免总压在第一个账号上。
-    with _dispatch_lock:
-        accounts.sort(key=lambda account: _last_used.get(account["uid"], -1))
-        for account in accounts:
-            _last_used[account["uid"]] = next(_dispatch_order)
+    # 权重调度 + 冷却：刚失败过的账号先凉一会儿（429/风控之类），除非整个
+    # 渠道都在冷却期，否则不让它接着接单。
+    eligible = [account for account in accounts if not _cooling(account)]
+    accounts = eligible or accounts
+    accounts = _weighted_order(accounts)
     last = None
     while accounts:
         account = accounts.pop(0)
@@ -1827,9 +1923,14 @@ def open_chat(config, payload, *, allowed_accounts=None, accounts_dir=None,
             if not accounts or not getattr(exc, "retry_account", False) \
                     and exc.code not in (401, 403):
                 raise
+            _mark_cooling(account)
             _close_quietly(exc)
+            # 序列里排着的同账号重试直接跳过：冷却期内不再撞上游。
+            accounts = [row for row in accounts if not _cooling(row)]
         except (URLError, OSError):
+            _mark_cooling(account)
             last = _error(base, 502, "无法连接 Trae 上游", retry_account=True)
+            accounts = [row for row in accounts if not _cooling(row)]
             if not accounts:
                 raise last
     raise last if last is not None else _error(base, 503, "Trae 渠道没有可用账号")
