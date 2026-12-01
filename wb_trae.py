@@ -723,6 +723,107 @@ def catalog_meta(config):
             "official_models": list(_models_for(config))}
 
 
+# --------------------------------------------------------------- 积分/额度
+
+def _credit_number(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number
+
+
+def _credit_text(number):
+    if number is None:
+        return ""
+    if number == int(number):
+        return str(int(number))
+    return ("%.2f" % number).rstrip("0").rstrip(".")
+
+
+def _parse_credits(payload):
+    """从 ide_user_ent_usage 的权益包列表里汇总积分。
+
+    只有带 `credits_limit` 的包是积分包（product_type=2）；`credits_limit=-1`
+    表示不限量。feature 开关包（product_type=0）没有这个字段，跳过。
+    """
+    packs = payload.get("user_entitlement_pack_list")
+    packs = packs if isinstance(packs, list) else []
+    total, used = 0.0, 0.0
+    unlimited = False
+    parallel_limits = []
+    for pack in packs:
+        if not isinstance(pack, dict):
+            continue
+        status = str(pack.get("status") or "").strip().lower()
+        if status in ("expired", "terminated", "inactive", "4", "5"):
+            continue
+        base = pack.get("entitlement_base_info")
+        base = base if isinstance(base, dict) else {}
+        quota = base.get("quota")
+        if not isinstance(quota, dict):
+            extra = base.get("product_extra")
+            subscription = extra.get("subscription_extra") if isinstance(extra, dict) else None
+            quota = subscription.get("quota") if isinstance(subscription, dict) else {}
+        quota = quota if isinstance(quota, dict) else {}
+        parallel = _credit_number(quota.get("solo_agent_parallel_limit"))
+        if parallel is not None and parallel >= 1:
+            parallel_limits.append(int(parallel))
+        limit = _credit_number(quota.get("credits_limit"))
+        if limit is None:
+            continue
+        usage = pack.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        amount = _credit_number(usage.get("credits_amount")) or 0.0
+        if limit == -1:
+            unlimited = True
+        elif limit >= 0:
+            total += limit
+        if amount >= 0:
+            used += amount
+    remaining = None
+    if not unlimited:
+        remaining = max(total - used, 0.0)
+    identity = payload.get("user_pay_identity_str")
+    identity = identity if isinstance(identity, str) else ""
+    if not identity:
+        identity = payload.get("userPayIdentityText")
+        identity = identity if isinstance(identity, str) else ""
+    return {"account_tier": identity,
+            "total": "∞" if unlimited else _credit_text(total),
+            "used": _credit_text(used),
+            "remaining": "∞" if unlimited else _credit_text(remaining),
+            "unlimited": unlimited,
+            "parallel_limit": max(parallel_limits) if parallel_limits else None}
+
+
+def credits(config, account, accounts_dir=None):
+    """查询账号的积分权益（面板「刷新余额」用）。"""
+    edition, auth_host, _base = _hosts(account, config)
+    url = auth_host + "/trae/api/v2/pay/ide_user_ent_usage"
+    body = {"require_usage": True, "req_source": 0}
+
+    def call(token):
+        response = _open(url, _web_headers(edition, token, stream=False),
+                         body, timeout=20)
+        with response:
+            payload = _read_json(response, url)
+        code = payload.get("code")
+        if code not in (None, 0, "0"):
+            raise _error(url, 502, "Trae 积分查询失败：%s" % (
+                payload.get("message") or payload.get("msg") or code))
+        return payload
+
+    payload = _with_token(account, config, accounts_dir, call)
+    result = _parse_credits(payload)
+    result["is_available"] = True
+    return result
+
+
 def _match_model(models, wanted):
     descriptor = models.get(wanted)
     if descriptor is not None:
@@ -824,6 +925,24 @@ def _flatten_messages(messages):
     return text
 
 
+# --------------------------------------------------------------- 图片输入
+
+def _has_images(messages):
+    """remote 通道目前不认网页版的媒体块（实测被忽略 / 409），带图请求直接
+    拒绝，宁可明确报错也不要静默丢图让模型胡猜。"""
+    for message in messages if isinstance(messages, list) else []:
+        if not isinstance(message, dict):
+            continue
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            if str(part.get("type") or "").strip().lower() in (
+                    "image_url", "input_image", "image"):
+                return True
+    return False
 _TOOL_SCHEMA_BUDGET = 48_000
 
 
@@ -987,6 +1106,9 @@ def _common_params(account, edition, session_id):
 def _build_body(payload, account, descriptor, edition):
     messages = payload.get("messages") if isinstance(payload.get("messages"), list) else []
     tools = payload.get("tools") if isinstance(payload.get("tools"), list) else []
+    if _has_images(messages):
+        raise _error(API_HOSTS[DEFAULT_EDITION], 400,
+                     "Trae 渠道暂不支持图片输入：请去掉图片附件，或改用其它多模态渠道")
     history = _flatten_messages(messages)
     if tools:
         prompt = _tool_prompt(tools, payload.get("tool_choice"),

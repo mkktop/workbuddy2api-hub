@@ -36,7 +36,7 @@ CHANNELS = (
             account_help="使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。", balance=True),
     Channel("trae", "trae", "Trae CN", "Trae", "trae", "credits", "Trae", 6,
             account_help="使用 Trae CN 账号的 Cloud-IDE-JWT 与 refresh token；模型与额度按 Trae 账号结算。",
-            quota_url="https://www.trae.cn/"),
+            quota_url="https://www.trae.cn/", balance=True),
 )
 
 BY_REALM = {channel.realm: channel for channel in CHANNELS}

@@ -34,6 +34,12 @@ def balance(accounts_dir, realm, uid):
     channel = wb_channels.BY_REALM.get(realm)
     if channel is None or (not channel.balance and realm != "zhipu"):
         raise LookupError("Channel does not provide a balance query")
+    if channel.adapter == "trae":
+        config = wb_settings.trae_config(accounts_dir)
+        account = next((row for row in config["accounts"] if row["uid"] == uid), None)
+        if account is None:
+            raise LookupError("Channel account was not found")
+        return wb_trae.credits(config, account, accounts_dir)
     config = wb_settings.api_text_config(accounts_dir, realm)
     account = next((row for row in config["accounts"] if row["uid"] == uid), None)
     if account is None:

@@ -74,6 +74,20 @@ class FakeTrae(object):
             ("[DONE]", ""),
         ]
         self.exchange_token = None
+        self.pay = {"code": 0, "is_credits_billing": True,
+                    "user_pay_identity_str": "Pro",
+                    "user_entitlement_pack_list": [
+                        {"status": "active",
+                         "entitlement_base_info": {"available_endpoint": 0,
+                                                   "product_type": 2,
+                                                   "quota": {"credits_limit": "1000",
+                                                             "solo_agent_parallel_limit": "2"}},
+                         "usage": {"credits_amount": "250.5"}},
+                        {"status": "active",
+                         "entitlement_base_info": {"available_endpoint": 0,
+                                                   "product_type": 0, "quota": {}},
+                         "usage": {}},
+                    ]}
         self.create_status = 200
         self.handler = self._handler()
 
@@ -112,6 +126,8 @@ class FakeTrae(object):
                         "chat_session_id": "s1", "message_id": "m1"}})
                 if self.path.endswith("/stop"):
                     return self._send(200, {"code": 0})
+                if self.path == "/trae/api/v2/pay/ide_user_ent_usage":
+                    return self._send(200, outer.pay)
                 return self._send(404, {"error": "not found"})
 
             def do_GET(self):
@@ -405,6 +421,42 @@ class TraeProtocolTests(unittest.TestCase):
         calls = [call for chunk in chunks if chunk.get("choices")
                  for call in chunk["choices"][0]["delta"].get("tool_calls") or []]
         self.assertEqual([call["function"]["name"] for call in calls], ["read_file"])
+
+    def test_image_input_is_rejected_clearly(self):
+        from urllib.error import HTTPError
+        payload_b64 = base64.b64encode(b"hello").decode("ascii")
+        image_url = "data:image/png;base64," + payload_b64
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({
+                "model": "Kimi-K3",
+                "messages": [{"role": "user", "content": [
+                    {"type": "text", "text": "look"},
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ]}]})
+        self.assertEqual(caught.exception.code, 400)
+        body = self.fake.body("/chat_sessions")
+        self.assertEqual(body, {})
+
+    def test_plain_request_has_single_query_part(self):
+        self.chat({"model": "Kimi-K3",
+                   "messages": [{"role": "user", "content": "hi"}]})
+        body = self.fake.body("/chat_sessions")
+        parts = json.loads(body["initial_message"]["query"])
+        self.assertEqual([part["type"] for part in parts], ["text"])
+
+    def test_credits_parse_and_balance_endpoint(self):
+        import wb_channel_accounts
+        config = self.config()
+        account = config["accounts"][0]
+        summary = T.credits(config, account, self.dir)
+        self.assertEqual(summary["account_tier"], "Pro")
+        self.assertEqual(summary["total"], "1000")
+        self.assertEqual(summary["used"], "250.5")
+        self.assertEqual(summary["remaining"], "749.5")
+        self.assertEqual(summary["parallel_limit"], 2)
+        data = wb_channel_accounts.balance(self.dir, "trae", account["uid"])
+        self.assertEqual(data["remaining"], "749.5")
+        self.assertTrue(data["is_available"])
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(

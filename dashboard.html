@@ -2420,6 +2420,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '凭证已过期': 'Credential expired',
     'Trae 账号已保存': 'Trae account saved',
     '订阅积分': 'Subscription credits',
+    '套餐档位': 'Plan tier',
+    '剩余积分': 'Credits remaining',
+    '本期已用 / 总额': 'Used / total this period',
     '网关累计用量': 'Gateway lifetime usage',
     '官方套餐额度': 'Official plan quota',
     '刷新额度': 'Refresh quota',
@@ -3567,7 +3570,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     '清单在 5 分钟缓存期内复用，过期自动重取；网关后台每天也会兜底获取一次；点「刷新模型清单」可立即从上游更新。': 'The catalog is reused for 5 minutes, then refetched automatically; the gateway also fetches it once a day in the background; click "Refresh catalog" to update it from upstream now.',
     '新对话': 'New chat',
     '开启新对话': 'New chat',
-    'WorkBuddy 对话': 'WorkBuddy Chat',
+    '智能AI对话': 'Smart AI Chat',
     '和网关模型多轮对话，流式回复与思考过程都在这里。': 'Chat with gateway models here, with streaming replies and reasoning.',
     '返回网关': 'Back to gateway',
     '收起边栏': 'Collapse sidebar',
@@ -4112,6 +4115,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "凭证已过期": "憑證已過期",
     "Trae 账号已保存": "Trae 帳號已儲存",
     "订阅积分": "訂閱積分",
+    "套餐档位": "方案檔位",
+    "剩余积分": "剩餘積分",
+    "本期已用 / 总额": "本期已用 / 總額",
     "网关累计用量": "閘道累計用量",
     "官方套餐额度": "官方方案額度",
     "刷新额度": "重新整理額度",
@@ -4629,7 +4635,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
     "API Key、出口、模型、调度和系统选项。": "API Key、出口、模型、排程與系統選項。",
     "实时运行日志、筛选、导出和落库状态。": "即時執行日誌、篩選、匯出與落庫狀態。"
   };
-  var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設","消息":"訊息","重命名":"重新命名","新建":"新增","朗读":"朗讀","开启":"開啟","边栏":"邊欄"};
+  var HANT_TERMS = {"下拉菜单":"下拉選單","任务":"任務","会话":"會話","对话":"對話","余额":"餘額","保存":"儲存","信息":"資訊","内存":"記憶體","凭证":"憑證","删除":"刪除","刷新":"重新整理","加载":"載入","启用":"啟用","响应":"回應","在线":"線上","复制":"複製","失败":"失敗","导入":"匯入","导出":"匯出","当前":"目前","按钮":"按鈕","搜索":"搜尋","支持":"支援","数据":"資料","文件":"檔案","日志":"日誌","权限":"權限","添加":"新增","用户":"使用者","登录":"登入","禁用":"停用","积分":"積分","端口":"埠","筛选":"篩選","粘贴":"貼上","统计":"統計","缓存":"快取","编辑":"編輯","网关":"閘道","网络":"網路","视频":"影片","计划":"計畫","设置":"設定","请求":"請求","账号":"帳號","账户":"帳戶","质量":"品質","软件":"軟體","输入框":"輸入框","运行":"執行","链接":"連結","错误":"錯誤","队列":"佇列","页面":"頁面","默认":"預設","消息":"訊息","重命名":"重新命名","新建":"新增","朗读":"朗讀","开启":"開啟","边栏":"邊欄"};
   Object.keys(HANT_TERMS).forEach(function(k){ HANT_PHRASES[k] = HANT_TERMS[k]; });
   var HANT_CHARS = {
     "万": "萬",
@@ -7686,6 +7692,8 @@ html[data-theme="dark"] #pageChat{
   transition:border-color .2s ease;
 }
 .chat-input-wrap:focus-within{border-color:var(--chat-border)!important}
+#pageChat #chatInput,
+#pageChat .chat-conv-rename{caret-color:var(--chat-brand)}
 #pageChat #chatInput{
   width:100%;
   min-height:48px;
@@ -8194,7 +8202,7 @@ html[data-ui="next"] #pageChat .chat-conv-rename{
         <div class="chat-rail-top">
           <div class="chat-brand">
             <span class="chat-brand-mark" aria-hidden="true">W</span>
-            <span class="chat-brand-text">WorkBuddy 对话</span>
+            <span class="chat-brand-text">智能AI对话</span>
           </div>
           <button type="button" class="chat-rail-collapse" id="chatRailCollapse" title="收起边栏" aria-label="收起边栏">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
@@ -11481,7 +11489,7 @@ function realmLabel(r){
   return r === 'all' ? '全部请求' : (channelDefinition(r)?.short_label || '国际版');
 }
 
-const CHANNEL_DEFINITIONS = [{"realm": "intl", "route_id": "wb-intl", "label": "WorkBuddy 国际版", "short_label": "国际版", "adapter": "workbuddy", "billing": "credits", "control": "Intl", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "cn", "route_id": "wb-cn", "label": "WorkBuddy 国内版", "short_label": "国内版", "adapter": "workbuddy", "billing": "credits", "control": "Cn", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "minimax", "route_id": "minimax", "label": "MiniMax", "short_label": "MiniMax", "adapter": "minimax", "billing": "subscription", "control": "MiniMax", "settings_default": false, "api_catalog": true, "account_help": "", "quota_url": "", "balance": false}, {"realm": "codearts", "route_id": "codearts", "label": "CodeArts", "short_label": "CodeArts", "adapter": "codearts", "billing": "credits", "control": "Codearts", "settings_default": false, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "zhipu", "route_id": "zhipu", "label": "智谱编程套餐", "short_label": "智谱编程套餐", "adapter": "api_key", "billing": "subscription", "control": "Zhipu", "settings_default": false, "api_catalog": true, "account_help": "使用智谱中国站个人或团队编程套餐的 API Key。", "quota_url": "https://www.bigmodel.cn/coding-plan/personal/usage", "balance": false}, {"realm": "deepseek", "route_id": "deepseek", "label": "DeepSeek API", "short_label": "DeepSeek API", "adapter": "api_key", "billing": "metered", "control": "DeepSeek", "settings_default": false, "api_catalog": true, "account_help": "使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。", "quota_url": "", "balance": true}, {"realm": "trae", "route_id": "trae", "label": "Trae CN", "short_label": "Trae", "adapter": "trae", "billing": "credits", "control": "Trae", "settings_default": false, "api_catalog": true, "account_help": "使用 Trae CN 账号的 Cloud-IDE-JWT 与 refresh token；模型与额度按 Trae 账号结算。", "quota_url": "https://www.trae.cn/", "balance": false}];
+const CHANNEL_DEFINITIONS = [{"realm": "intl", "route_id": "wb-intl", "label": "WorkBuddy 国际版", "short_label": "国际版", "adapter": "workbuddy", "billing": "credits", "control": "Intl", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "cn", "route_id": "wb-cn", "label": "WorkBuddy 国内版", "short_label": "国内版", "adapter": "workbuddy", "billing": "credits", "control": "Cn", "settings_default": true, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "minimax", "route_id": "minimax", "label": "MiniMax", "short_label": "MiniMax", "adapter": "minimax", "billing": "subscription", "control": "MiniMax", "settings_default": false, "api_catalog": true, "account_help": "", "quota_url": "", "balance": false}, {"realm": "codearts", "route_id": "codearts", "label": "CodeArts", "short_label": "CodeArts", "adapter": "codearts", "billing": "credits", "control": "Codearts", "settings_default": false, "api_catalog": false, "account_help": "", "quota_url": "", "balance": false}, {"realm": "zhipu", "route_id": "zhipu", "label": "智谱编程套餐", "short_label": "智谱编程套餐", "adapter": "api_key", "billing": "subscription", "control": "Zhipu", "settings_default": false, "api_catalog": true, "account_help": "使用智谱中国站个人或团队编程套餐的 API Key。", "quota_url": "https://www.bigmodel.cn/coding-plan/personal/usage", "balance": false}, {"realm": "deepseek", "route_id": "deepseek", "label": "DeepSeek API", "short_label": "DeepSeek API", "adapter": "api_key", "billing": "metered", "control": "DeepSeek", "settings_default": false, "api_catalog": true, "account_help": "使用 DeepSeek 开放平台的 API Key，调用按官方 API 用量结算。", "quota_url": "", "balance": true}, {"realm": "trae", "route_id": "trae", "label": "Trae CN", "short_label": "Trae", "adapter": "trae", "billing": "credits", "control": "Trae", "settings_default": false, "api_catalog": true, "account_help": "使用 Trae CN 账号的 Cloud-IDE-JWT 与 refresh token；模型与额度按 Trae 账号结算。", "quota_url": "https://www.trae.cn/", "balance": true}];
 const CHANNEL_BY_REALM = new Map(CHANNEL_DEFINITIONS.map(channel => [channel.realm, channel]));
 const CHANNEL_BY_ROUTE = new Map(CHANNEL_DEFINITIONS.map(channel => [channel.route_id, channel]));
 const API_TEXT_CHANNELS = CHANNEL_DEFINITIONS.filter(channel => channel.adapter === 'api_key').map(channel => channel.realm);
@@ -12237,6 +12245,13 @@ function accountResourceMeter(label, value, detail = ''){
 
 function providerResourceMarkup(realm, data){
   if(!data) return '';
+  if(realm === 'trae'){
+    return '<div class="provider-resource-window"><div>'
+      + '<div><span class="set-desc">套餐档位</span><br><b>' + esc(data.account_tier || '—') + '</b></div>'
+      + '<div><span class="set-desc">剩余积分</span><br><b>' + esc(data.remaining || '—') + '</b></div>'
+      + '<div><span class="set-desc">本期已用 / 总额</span><br><b>' + esc(data.used || '—')
+      + ' / ' + esc(data.total || '—') + '</b></div></div></div>';
+  }
   if(realm === 'minimax') return (data.windows || []).map(row =>
     '<div class="provider-resource-window"><b>' + esc(row.model === 'general' ? '通用额度' : row.model)
     + '</b><div>' + accountResourceMeter('当前窗口剩余', row.interval_percent)
@@ -12268,7 +12283,8 @@ function renderProviderAccountResource(card){
   button.disabled = !!state?.pending;
   const updated = state?.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : '';
   const data = state?.data;
-  const hasValues = !!(data?.windows?.length || data?.balances?.length);
+  const hasValues = !!(data?.windows?.length || data?.balances?.length
+    || data?.remaining != null || data?.unlimited);
   status.textContent = state?.pending ? '正在查询…'
     : state?.failed ? (updated ? '刷新失败 · 上次更新 ' + updated : '查询暂未成功，可手动刷新。')
     : updated ? (hasValues || data?.is_available === false
@@ -27930,6 +27946,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     parseSSE: parseSSE,
     buildRequestMessages: buildRequestMessages,
     filterChatModels: filterChatModels,
+    modelOptionLabel: modelOptionLabel,
     titleFromText: titleFromText,
     trimConversation: trimConversation,
     stripMarkdown: stripMarkdown,
@@ -28559,6 +28576,14 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     return route;
   }
 
+  /* 选项里直接带上渠道前缀：下拉框收起时也看得出模型属于哪个渠道。 */
+  function modelOptionLabel(entry){
+    if(!entry || typeof entry !== 'object') return '';
+    var name = entry.name || entry.upstream_model || entry.id || '';
+    var route = entry.route_id || '';
+    return route ? route + ' · ' + name : String(name);
+  }
+
   function translateUi(text){
     try{
       var lang = WB_I18N.current();
@@ -28651,8 +28676,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       groups[route].forEach(function(entry){
         var option = document.createElement('option');
         option.value = entry.id;
-        option.textContent = entry.name || entry.upstream_model || entry.id;
-        if(entry.description) option.title = entry.description;
+        option.textContent = modelOptionLabel(entry);
+        option.title = entry.id + (entry.description ? '\n' + entry.description : '');
         group.appendChild(option);
       });
       select.appendChild(group);

@@ -1042,6 +1042,13 @@ function accountResourceMeter(label, value, detail = ''){
 
 function providerResourceMarkup(realm, data){
   if(!data) return '';
+  if(realm === 'trae'){
+    return '<div class="provider-resource-window"><div>'
+      + '<div><span class="set-desc">套餐档位</span><br><b>' + esc(data.account_tier || '—') + '</b></div>'
+      + '<div><span class="set-desc">剩余积分</span><br><b>' + esc(data.remaining || '—') + '</b></div>'
+      + '<div><span class="set-desc">本期已用 / 总额</span><br><b>' + esc(data.used || '—')
+      + ' / ' + esc(data.total || '—') + '</b></div></div></div>';
+  }
   if(realm === 'minimax') return (data.windows || []).map(row =>
     '<div class="provider-resource-window"><b>' + esc(row.model === 'general' ? '通用额度' : row.model)
     + '</b><div>' + accountResourceMeter('当前窗口剩余', row.interval_percent)
@@ -1073,7 +1080,8 @@ function renderProviderAccountResource(card){
   button.disabled = !!state?.pending;
   const updated = state?.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : '';
   const data = state?.data;
-  const hasValues = !!(data?.windows?.length || data?.balances?.length);
+  const hasValues = !!(data?.windows?.length || data?.balances?.length
+    || data?.remaining != null || data?.unlimited);
   status.textContent = state?.pending ? '正在查询…'
     : state?.failed ? (updated ? '刷新失败 · 上次更新 ' + updated : '查询暂未成功，可手动刷新。')
     : updated ? (hasValues || data?.is_available === false
