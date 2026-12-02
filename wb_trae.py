@@ -39,6 +39,9 @@ AUTH_URL = "https://www.trae.cn/authorization"
 OAUTH_TTL = 600
 CREDITS_TTL = 600
 CREDITS_RETRY = 60
+# operation_in_progress 的退避节奏（秒）；account 在 Trae 客户端里跑长任务时
+# 会阻塞更久，这里只覆盖"上一回合正在收尾"的短窗口。
+_CREATE_409_SLEEPS = (1, 2, 3, 4, 6, 8)
 REMOTE_PATH = "/api/remote/v1"
 MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
 DOCS_URL = "https://www.trae.cn/"
@@ -1288,11 +1291,12 @@ def _http_detail(exc, limit=400):
 def _create_session(base, edition, token, body, timeout=60, opener=None):
     url = base + "/chat_sessions"
     # 账号上一回合尚未在上游收尾时，create 会回 409 operation_in_progress
-    # （code 991210，retry_after_seconds≥1）。客户端的重试比这快得多，等是等
-    # 不来的，所以这里按上游给的节奏做有界退避重试；仍占用则回 429 可重试。
-    for attempt in range(4):
+    # （code 991210）。短阻塞按退避吸收（1+2+3+4+6+8≈24 秒）；长阻塞（账号
+    # 同时在 Trae 客户端/网页端跑任务）等不过，回 429 可重试并把原因写明。
+    sleeps = _CREATE_409_SLEEPS
+    for attempt in range(len(sleeps) + 1):
         if attempt:
-            time.sleep(0.8 * attempt)
+            time.sleep(sleeps[attempt - 1])
         try:
             response = _open(url, _web_headers(edition, token, stream=False),
                              body, timeout=timeout, opener=opener)
@@ -1300,14 +1304,16 @@ def _create_session(base, edition, token, body, timeout=60, opener=None):
             status = exc.code
             detail = _http_detail(exc)
             _close_quietly(exc)
-            if status == 409 and ("operation_in_progress" in detail
-                                  or "991210" in detail) and attempt < 3:
+            in_progress = status == 409 and ("operation_in_progress" in detail
+                                             or "991210" in detail)
+            if in_progress and attempt < len(sleeps):
                 continue
             if status in (401, 403):
                 raise _error(url, 401, "Trae 拒绝了当前凭证") from None
             if status == 429 or status == 409:
                 raise _error(url, 429,
-                             "Trae 账号有回合仍在进行或并发已满，请稍后重试",
+                             "Trae 账号有回合仍在进行（可能在 Trae 客户端/网页端"
+                             "使用中）或并发已满；等待其完成后再试",
                              retry_account=True) from None
             if status == 400:
                 raise _error(url, 400, "Trae 拒绝了模型或请求参数" +

@@ -562,13 +562,18 @@ class TraeProtocolTests(unittest.TestCase):
     def test_persistent_409_maps_to_retryable_429(self):
         from urllib.error import HTTPError
         self.fake.create_409_left = 99
+        real_sleeps = T._CREATE_409_SLEEPS
+        T._CREATE_409_SLEEPS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.3)
         started = time.monotonic()
-        with self.assertRaises(HTTPError) as caught:
-            self.chat({"model": "Kimi-K3",
-                       "messages": [{"role": "user", "content": "hi"}]})
+        try:
+            with self.assertRaises(HTTPError) as caught:
+                self.chat({"model": "Kimi-K3",
+                           "messages": [{"role": "user", "content": "hi"}]})
+        finally:
+            T._CREATE_409_SLEEPS = real_sleeps
         self.assertEqual(caught.exception.code, 429)
-        self.assertGreaterEqual(time.monotonic() - started, 4.0)
-        self.assertEqual(self.fake.create_calls, 4)
+        self.assertGreaterEqual(time.monotonic() - started, 0.8)
+        self.assertEqual(self.fake.create_calls, 7)
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
