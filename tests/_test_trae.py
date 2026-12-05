@@ -94,6 +94,8 @@ class FakeTrae(object):
                          "usage": {}},
                     ]}
         self.create_status = 200
+        self.events_hold = False
+        self.stop_calls = []
         self.handler = self._handler()
 
     def _handler(self):
@@ -141,6 +143,13 @@ class FakeTrae(object):
                     return self._send(200, {"code": 0, "data": {
                         "chat_session_id": "s1", "message_id": "m1"}})
                 if self.path.endswith("/stop"):
+                    stop_sid = self.path.rstrip("/").rsplit("/", 2)[-2]
+                    try:
+                        outer.stop_calls.append((stop_sid,
+                                                 json.loads(body.decode("utf-8"))
+                                                 if body else {}))
+                    except (ValueError, UnicodeDecodeError):
+                        outer.stop_calls.append((stop_sid, {}))
                     return self._send(200, {"code": 0})
                 if self.path == "/trae/api/v2/pay/ide_user_ent_usage":
                     if outer.pay_status != 200:
@@ -156,6 +165,22 @@ class FakeTrae(object):
                     return self._send(200, outer.catalog)
                 if "/chat_sessions/" in self.path and self.path.endswith(
                         self.path) and "/events" in self.path:
+                    if outer.events_hold:
+                        # 只发心跳、不出模型事件：模拟上游排队/挂起。
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Transfer-Encoding", "chunked")
+                        self.end_headers()
+                        try:
+                            for _ in range(60):
+                                chunk = b"event: heartbeat\ndata: {}\n\n"
+                                self.wfile.write(
+                                    ("%x\r\n" % len(chunk)).encode() + chunk + b"\r\n")
+                                self.wfile.flush()
+                                time.sleep(0.2)
+                        except Exception:
+                            pass
+                        return
                     lines = []
                     for name, data in outer.events:
                         if name == "[DONE]":
@@ -189,6 +214,16 @@ class FakeTrae(object):
             if path_part in path:
                 return {str(key).lower(): value for key, value in headers.items()}
         return {}
+
+    def wait_stop(self, session_id, timeout=3.0):
+        """on_end 的 stop 在后台线程里发，轮询等它落到请求记录。"""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for sid, body in self.stop_calls:
+                if sid == session_id:
+                    return body
+            time.sleep(0.05)
+        return None
 
 
 class TraeSettingsTests(unittest.TestCase):
@@ -585,6 +620,76 @@ class TraeProtocolTests(unittest.TestCase):
         body = self.fake.body("/stop")
         self.assertEqual(body.get("chat_session_id"), "s1")
         self.assertEqual(body.get("user_message_id"), "m1")
+
+    def test_normal_turn_stops_upstream_and_releases_journal(self):
+        # 回合正常读完也要 stop：上游收尾慢，不主动停会占住并发槽，代理循环
+        # 里下一回合 create 立刻 409。停完还会从会话日志里销账。
+        chunks, _account, _effort = self.chat(
+            {"model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        body = self.fake.wait_stop("s1")
+        self.assertIsNotNone(body, "回合正常结束后应向上游发 stop")
+        self.assertEqual(body.get("chat_session_id"), "s1")
+        self.assertEqual(T._journal_load(self.dir), [])
+
+    def test_orphan_sessions_are_reclaimed_on_create_conflict(self):
+        # 网关重启前的在途回合（日志里的孤儿）占着并发槽：第一次 create 撞
+        # 409 时先停掉孤儿再退避重试，回合照常完成。
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        with open(T._journal_path(self.dir), "w", encoding="utf-8") as fh:
+            json.dump({"sessions": [{"uid": uid, "sid": "orphan-s",
+                                     "mid": "orphan-m", "boot": "dead-boot",
+                                     "at": time.time()}]}, fh)
+        self.fake.create_409_left = 1
+        chunks, _account, _effort = self.chat(
+            {"model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        self.assertEqual(self.fake.create_calls, 2)
+        body = self.fake.wait_stop("orphan-s")
+        self.assertIsNotNone(body, "create 409 时应先回收日志里的孤儿会话")
+        self.assertEqual(body.get("chat_session_id"), "orphan-s")
+
+    def test_journal_orphan_recovery_skips_live_sessions(self):
+        # 本进程还开着的会话绝不能被冲突回收误停——那可能是另一个在出流的请求。
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        T._journal_remember(uid, "live-s", "live-m", self.dir)
+        self.addCleanup(T._journal_release, uid, "live-s", self.dir)
+        stopped = []
+        count = T._journal_stop_orphans(
+            uid, self.dir, lambda sid, mid: stopped.append(sid))
+        self.assertEqual(count, 0)
+        self.assertEqual(stopped, [])
+        # 同一账号下别的进程遗留（boot 不同）照常回收。
+        rows = T._journal_load(self.dir)
+        rows.append({"uid": uid, "sid": "dead-s", "mid": "dead-m",
+                     "boot": "other-boot", "at": time.time()})
+        with open(T._journal_path(self.dir), "w", encoding="utf-8") as fh:
+            json.dump({"sessions": rows}, fh)
+        count = T._journal_stop_orphans(
+            uid, self.dir, lambda sid, mid: stopped.append(sid))
+        self.assertEqual(count, 1)
+        self.assertEqual(stopped, ["dead-s"])
+        self.assertEqual([row["sid"] for row in T._journal_load(self.dir)],
+                         ["live-s"])
+
+    def test_first_event_timeout_stops_and_reports(self):
+        # 上游只发心跳不出模型事件：到点停会话并回带原因的错误帧，别把
+        # 客户端的读超时耗光。
+        real = T.FIRST_EVENT_TIMEOUT
+        T.FIRST_EVENT_TIMEOUT = 0.5
+        self.fake.events_hold = True
+        try:
+            stream, _account, _effort = T.open_chat(
+                self.config(), {"model": "Kimi-K3",
+                                "messages": [{"role": "user", "content": "hi"}]},
+                accounts_dir=self.dir)
+            raw = stream.read()
+        finally:
+            T.FIRST_EVENT_TIMEOUT = real
+            self.fake.events_hold = False
+        self.assertIn(b'"error"', raw)
+        self.assertIn("首个模型事件".encode("utf-8"), raw)
+        self.assertIsNotNone(self.fake.wait_stop("s1"))
 
     def test_missing_model_is_a_client_error(self):
         from urllib.error import HTTPError

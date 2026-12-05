@@ -13,6 +13,7 @@ import base64
 import binascii
 from hashlib import sha256
 import json
+import os
 import re
 import threading
 import time
@@ -43,6 +44,12 @@ CREDITS_RETRY = 60
 # 会阻塞更久，这里只覆盖"上一回合正在收尾"的短窗口。
 _CREATE_409_SLEEPS = (1, 2, 3, 4, 6, 8)
 REMOTE_PATH = "/api/remote/v1"
+# 上游建连后可能只发排队/心跳帧而不出模型事件：等这么久还不来就停会话并回
+# 可重试错误，别把客户端的读超时耗光（参考实现同为 120 秒）。
+FIRST_EVENT_TIMEOUT = 120.0
+# 会话日志条目最长保留：超时的条目视为上游已自行过期，不再回收。
+SESSION_MAX_AGE = 6 * 3600
+SESSION_JOURNAL_NAME = "trae_sessions.json"
 MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
 DOCS_URL = "https://www.trae.cn/"
 CLIENT_TYPE = "web"
@@ -1288,11 +1295,14 @@ def _http_detail(exc, limit=400):
     return str(raw).strip()
 
 
-def _create_session(base, edition, token, body, timeout=60, opener=None):
+def _create_session(base, edition, token, body, timeout=60, opener=None,
+                    on_conflict=None):
     url = base + "/chat_sessions"
     # 账号上一回合尚未在上游收尾时，create 会回 409 operation_in_progress
     # （code 991210）。短阻塞按退避吸收（1+2+3+4+6+8≈24 秒）；长阻塞（账号
     # 同时在 Trae 客户端/网页端跑任务）等不过，回 429 可重试并把原因写明。
+    # 第一次撞上冲突时先回收日志里的孤儿会话（网关重启前的在途回合），
+    # 然后继续退避——槽位释放后重试就能过。
     sleeps = _CREATE_409_SLEEPS
     for attempt in range(len(sleeps) + 1):
         if attempt:
@@ -1306,7 +1316,15 @@ def _create_session(base, edition, token, body, timeout=60, opener=None):
             _close_quietly(exc)
             in_progress = status == 409 and ("operation_in_progress" in detail
                                              or "991210" in detail)
-            if in_progress and attempt < len(sleeps):
+            parallel = status == 429 and ("parallel" in detail
+                                          or "991502" in detail)
+            if (in_progress or parallel) and attempt == 0 \
+                    and on_conflict is not None:
+                try:
+                    on_conflict()
+                except Exception:
+                    pass
+            if (in_progress or parallel) and attempt < len(sleeps):
                 continue
             if status in (401, 403):
                 raise _error(url, 401, "Trae 拒绝了当前凭证") from None
@@ -1758,11 +1776,13 @@ class _Translator:
 class _TraeChatStream:
     """把 Trae 事件流包装成可被流式响应读取的文件对象。
 
-    `on_close` 是客户端提前断开时的兜底：上游是按回合计费的会话，不主动 stop
-    会继续生成。正常读到流尾（`done` 或 EOF）不再调用它。
+    `on_end` 在回合读完（EOF / 读错误 / 首事件超时）时后台触发：主动 stop
+    上游会话并释放并发槽。`on_close` 是调用方提前放弃流（客户端断开）时的
+    兜底，同样 stop——上游是按回合占用并发槽的会话，任何路径都不该留着它。
     """
 
-    def __init__(self, response, translator, on_close=None):
+    def __init__(self, response, translator, on_close=None, on_end=None,
+                 first_event_timeout=None):
         self._response = response
         self._translator = translator
         self._events = _iter_events(response)
@@ -1770,17 +1790,41 @@ class _TraeChatStream:
         self._closed = False
         self._finished = False
         self._on_close = on_close
+        self._on_end = on_end
+        self._opened = time.time()
+        self._produced = False
+        self._first_timeout = (FIRST_EVENT_TIMEOUT if first_event_timeout
+                               is None else float(first_event_timeout))
 
     def _drain(self):
+        first = not self._finished
         self._pending += "".join(self._translator.finish()).encode("utf-8")
         self._closed = True
         self._finished = True
         _close_quietly(self._response)
+        # 回合读完了也要停上游会话：上游收尾慢，不 stop 会一直占着并发槽，
+        # 代理循环里下一回合 create 立刻 409。放后台线程，不拖慢读路径。
+        if first and self._on_end is not None:
+            threading.Thread(target=self._on_end, daemon=True).start()
 
     def read1(self, size=-1):
         while not self._pending:
             if self._closed:
                 return b""
+            if (not self._produced and self._first_timeout > 0
+                    and time.time() - self._opened > self._first_timeout):
+                # 首个模型事件迟迟不来（上游排队或挂起）：停会话、回可重试
+                # 错误，别让心跳帧把客户端的读超时耗光。上游已报错则保留原话。
+                if not self._translator.error:
+                    self._translator.error = {
+                        "message": "Trae 上游 %.0f 秒没有返回首个模型事件"
+                                   "（排队中或上游挂起），请稍后重试"
+                                   % self._first_timeout,
+                        "type": "timeout"}
+                self._drain()
+                if not self._pending:
+                    return b""
+                break
             try:
                 name, data = next(self._events)
             except StopIteration:
@@ -1795,6 +1839,7 @@ class _TraeChatStream:
                 break
             frames = self._translator.feed(name, data)
             if frames:
+                self._produced = True
                 self._pending += "".join(frames).encode("utf-8")
         if size is None or size <= 0:
             data, self._pending = self._pending, b""
@@ -1848,7 +1893,7 @@ def _open_events(base, edition, token, session_id, message_id, opener=None):
 
 
 def _stop_session(base, edition, token, session_id, message_id, opener=None):
-    """客户端提前断开时通知上游停止本轮；best-effort，不抛错。"""
+    """回合结束（读完/断开/超时）时通知上游停止本轮；best-effort，不抛错。"""
     url = base + "/chat_sessions/%s/stop" % session_id
     body = {"chat_session_id": session_id, "user_message_id": message_id}
     try:
@@ -1859,41 +1904,139 @@ def _stop_session(base, edition, token, session_id, message_id, opener=None):
         pass
 
 
+# ------------------------------------------------------- 会话日志 / 孤儿回收
+# 上游每账号只允许 2 个并行回合；回合结束后上游要一小段时间才释放槽位，而
+# 网关重启会把"正在出流"的会话变成收不回的孤儿（id 只在内存里）。把每个还
+# 没收尾的会话记到 accounts_dir 下的日志文件，create 撞上 409/429 时先停掉
+# 非本进程持有的会话再退避，槽位就能自动解封。
+_JOURNAL_LOCK = threading.Lock()
+_JOURNAL_LIVE = set()          # 本进程仍打开的 (uid, session_id)
+_JOURNAL_BOOT = uuid.uuid4().hex
+
+
+def _journal_path(accounts_dir):
+    return os.path.join(accounts_dir or ".", SESSION_JOURNAL_NAME)
+
+
+def _journal_load(accounts_dir):
+    try:
+        with open(_journal_path(accounts_dir), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    rows = data.get("sessions") if isinstance(data, dict) else None
+    now = time.time()
+    return [row for row in (rows or []) if isinstance(row, dict)
+            and now - float(row.get("at") or 0) < SESSION_MAX_AGE]
+
+
+def _journal_save(accounts_dir, rows):
+    tmp = _journal_path(accounts_dir) + ".tmp"
+    try:
+        os.makedirs(accounts_dir or ".", exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"sessions": rows}, fh, ensure_ascii=False)
+        os.replace(tmp, _journal_path(accounts_dir))
+    except OSError:
+        pass
+
+
+def _journal_remember(uid, session_id, message_id, accounts_dir):
+    with _JOURNAL_LOCK:
+        _JOURNAL_LIVE.add((uid, session_id))
+        rows = [row for row in _journal_load(accounts_dir)
+                if not (row.get("uid") == uid and row.get("sid") == session_id)]
+        rows.append({"uid": uid, "sid": session_id, "mid": message_id,
+                     "boot": _JOURNAL_BOOT, "at": time.time()})
+        _journal_save(accounts_dir, rows)
+
+
+def _journal_release(uid, session_id, accounts_dir):
+    with _JOURNAL_LOCK:
+        _JOURNAL_LIVE.discard((uid, session_id))
+        rows = [row for row in _journal_load(accounts_dir)
+                if not (row.get("uid") == uid and row.get("sid") == session_id)]
+        _journal_save(accounts_dir, rows)
+
+
+def _journal_stop_orphans(uid, accounts_dir, stop_one):
+    """停掉日志里非本进程持有的会话，返回停掉的条数。
+
+    本进程自己还开着的会话绝不能碰——那可能是另一个正在出流的请求；
+    网关重启前的在途回合（boot 不同、也不在内存集合里）才需要回收。
+    """
+    stopped = []
+    with _JOURNAL_LOCK:
+        for row in _journal_load(accounts_dir):
+            if row.get("uid") != uid:
+                continue
+            sid = str(row.get("sid") or "")
+            if not sid or (uid, sid) in _JOURNAL_LIVE:
+                continue
+            try:
+                stop_one(sid, str(row.get("mid") or ""))
+                stopped.append(sid)
+            except Exception:
+                continue
+        if stopped:
+            _journal_save(accounts_dir,
+                          [row for row in _journal_load(accounts_dir)
+                           if row.get("uid") != uid
+                           or (row.get("uid") == uid
+                               and (row.get("sid")) not in set(stopped))])
+    return len(stopped)
+
+
 def _open_chat_once(config, account, payload, accounts_dir):
     edition, _auth_host, base = _hosts(account, config)
     opener = _account_opener(account, config, accounts_dir)
     token = _token(account, config, accounts_dir)
+    uid = account["uid"]
     try:
         descriptor = _resolve_model(config, account, payload.get("model"), accounts_dir)
     except HTTPError:
         raise
     body = _build_body(payload, account, descriptor, edition)
+
+    def _recover_orphans():
+        return _journal_stop_orphans(
+            uid, accounts_dir,
+            lambda sid, mid: _stop_session(base, edition, token, sid, mid,
+                                           opener=opener))
+
     session_id = message_id = None
     try:
         session_id, message_id = _create_session(base, edition, token, body,
-                                                 opener=opener)
+                                                 opener=opener,
+                                                 on_conflict=_recover_orphans)
     except HTTPError as exc:
         if exc.code != 401 or not account.get("refresh_token"):
             raise
         _close_quietly(exc)
         token = _token(account, config, accounts_dir, force=True)
         session_id, message_id = _create_session(base, edition, token, body,
-                                                 opener=opener)
+                                                 opener=opener,
+                                                 on_conflict=_recover_orphans)
+    _journal_remember(uid, session_id, message_id, accounts_dir)
+
+    def _finish_turn():
+        # 正常读完与提前断开共用：stop 上游会话 + 从日志里销账，别占着
+        # 并发槽（solo agent 每账号只允许 2 个并行回合）。
+        _stop_session(base, edition, token, session_id, message_id, opener=opener)
+        _journal_release(uid, session_id, accounts_dir)
+
     try:
         response = _open_events(base, edition, token, session_id, message_id,
                                 opener=opener)
     except HTTPError:
-        # 回合已经建出来了却读不到事件流：主动停掉，别让它占着上游的并发槽
-        #（solo agent 每账号只允许 2 个并行回合）。
-        _stop_session(base, edition, token, session_id, message_id, opener=opener)
+        # 回合已经建出来了却读不到事件流：主动停掉，别让它占着上游的并发槽。
+        _finish_turn()
         raise
     _custom, level = _apply_effort(descriptor, payload)
-    stop = lambda: _stop_session(base, edition, token, session_id, message_id,
-                                 opener=opener)
     return _TraeChatStream(response, _Translator(
         descriptor.get("config_name") or payload.get("model"),
         allowed_tools=_declared_tool_names(payload.get("tools"))),
-        on_close=stop), TraeAccount(account["uid"]), level
+        on_close=_finish_turn, on_end=_finish_turn), TraeAccount(account["uid"]), level
 
 
 def _weighted_order(accounts):

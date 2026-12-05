@@ -180,6 +180,7 @@ CodeArts 的模型 ID 按上游目录**精确匹配**：`deepseek-v4.1-flash` �
 手工添加账号时填写网页版登录态里的 **Cloud-IDE-JWT**；如果同时填写 **Refresh Token**，网关会在 JWT 到期前 30 分钟自动调用 `ExchangeToken` 续期并把新凭证写回 `accounts/settings.json`，不需要手工重填。站点可选中国站或国际站。User ID 留空时从 JWT 的 `data.id` 读取。
 
 - 网关使用网页版 remote 协议（`POST /api/remote/v1/chat_sessions` + `GET .../events`），把累积快照转换成标准 Chat SSE；`<opencode_tool_call>` 文本块会转成 `tool_calls`，不会漏进正文。remote 通道实测不认网页版媒体块，所以**暂不支持图片输入**：带图请求返回 400 提示，请去掉图片或改用其它多模态渠道。
+- **并发槽自动回收**：Trae 每账号只允许 2 个并行回合，且回合结束后上游要一阵子才释放槽位。网关在回合读完、客户端断开或首事件超时（120 秒只来心跳）时都会主动 `stop` 会话；未收尾的会话记入 `accounts/trae_sessions.json`，create 撞上 409 `operation_in_progress` / 429 并发满时先停掉**重启前遗留的孤儿会话**再退避重试，代理循环的连续回合不再互相顶掉。
 - 模型目录来自账号的 `GET /api/remote/v1/models`，模型 ID 形如 `trae/Kimi-K3`；目录含账号可见的上下文与输出上限、图片与思考档位能力，按 5 分钟缓存，刷新失败时沿用上次结果。
 - 额度按 Trae 账号结算，网关侧标记 `trae:unpriced`，只统计请求与 Token，不套用 WorkBuddy 积分单价。账号卡片支持「刷新余额」：调用官方 `ide_user_ent_usage` 显示套餐档位与剩余/已用/总额积分。
 
