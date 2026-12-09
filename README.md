@@ -181,7 +181,7 @@ CodeArts 的模型 ID 按上游目录**精确匹配**：`deepseek-v4.1-flash` �
 
 - 网关使用网页版 remote 协议（`POST /api/remote/v1/chat_sessions` + `GET .../events`），把累积快照转换成标准 Chat SSE；`<opencode_tool_call>` 文本块会转成 `tool_calls`，不会漏进正文。remote 通道实测不认网页版媒体块，所以**暂不支持图片输入**：带图请求返回 400 提示，请去掉图片或改用其它多模态渠道。
 - **并发冲突的两种语义**：Trae 每账号只允许 2 个并行回合，且回合结束后上游要一阵子才释放槽位。网关在回合读完、客户端断开或首事件超时（120 秒只来心跳）时都会主动 `stop` 会话；未收尾的会话记入 `accounts/trae_sessions.json`。撞上占用时按上游代码区分处理——`409 operation_in_progress`（上一回合收尾中，约 1-2 分钟自动恢复）**立即返回 429、绝不重试**：实测每次重试的 create 都会在上游多登记一个「从未执行」的死会话，把恢复窗口越推越远；`429 solo_agent_parallel_limit`（并发真满）短退避两试后转可重试 429。冲突时网关还会清扫**重启前遗留的孤儿会话**和上游幽灵会话（凭 `__execution_version` 签名识别，绝不碰真跑过的任务）。注意：这 2 个槽位是**账号级**的——同一个账号同时在 Trae 客户端/网页端跑任务时只能等它完成。
-- 模型目录来自账号的 `GET /api/remote/v1/models`，模型 ID 形如 `trae/Kimi-K3`；目录含账号可见的上下文与输出上限、图片与思考档位能力，按 5 分钟缓存，刷新失败时沿用上次结果。
+- 模型目录来自账号的 `GET /api/remote/v1/models`，模型 ID 形如 `trae/Kimi-K3`；目录含账号可见的上下文与输出上限、图片与思考档位能力，按 5 分钟缓存，刷新失败时沿用上次结果。另有对等的 **`trae/work`**：Trae SOLO Work 执行器（`solo_work_remote`，auto 选型，上游在其 Work 层模型清单内自动挑模型）。Work 回合会运行沙箱任务，与 Agent 共享账号级 2 并发槽和同一积分池，单回合消耗明显更高（实测简单问答 ~1.7 积分，Agent 约 0.1）。
 - 额度按 Trae 账号结算，网关侧标记 `trae:unpriced`，只统计请求与 Token，不套用 WorkBuddy 积分单价。账号卡片支持「刷新余额」：调用官方 `ide_user_ent_usage` 显示套餐档位与剩余/已用/总额积分。
 
 客户端统一使用网关的 Base URL `http://127.0.0.1:8788/v1` 和模型调用 API Key。将 Key 的出口绑定设为 MiniMax 可限制它只访问该出口，留空则可用模型 ID 前缀选择已授权的出口。通过 `GET /v1/models` 获取完整模型 ID，例如 `minimax/MiniMax-M3.1-Flash`。运行详情汇总所有请求，也可按上游筛选。不带 `/v1` 的旧文本路径可在「设置 → API 与出口 → 旧客户端路由」设置默认上游。

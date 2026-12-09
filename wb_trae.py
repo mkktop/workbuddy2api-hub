@@ -601,18 +601,23 @@ def _descriptor(raw, function):
 
 
 def _group_models(payload):
+    """从目录回包提取 (agent 组模型, work 组模型) 两本字典。"""
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     groups = data.get("list")
     if not isinstance(groups, list):
-        return {}
+        return {}, {}
     models = {}
+    work_models = {}
     for group in groups:
         if not isinstance(group, dict):
             continue
         function = str(group.get("function") or group.get("agent_type") or "").strip().lower()
-        # Work 执行器要一整套桌面设备字段，网页协议下先不接；Agent 之外只保留
-        # 同一 Agent 目录里重复出现的模型。
-        if function and "agent" not in function:
+        if function == "solo_work_remote":
+            target = work_models
+        elif not function or "agent" in function:
+            target = models
+        else:
+            # design 等其它执行器暂不接。
             continue
         rows = group.get("models")
         if not isinstance(rows, list):
@@ -624,8 +629,8 @@ def _group_models(payload):
             name = descriptor["config_name"]
             if not name or not _MODEL_ID.fullmatch(name):
                 continue
-            models.setdefault(name, descriptor)
-    return models
+            target.setdefault(name, descriptor)
+    return models, work_models
 
 
 def _catalog_key(account, config):
@@ -650,10 +655,10 @@ def _fetch_catalogue(account, config, accounts_dir):
             raise
 
     payload = _with_token(account, config, accounts_dir, call)
-    models = _group_models(payload)
+    models, work_models = _group_models(payload)
     if not models:
         raise _error(url, 502, "Trae 未返回可用的模型目录")
-    return models
+    return models, work_models
 
 
 def refresh_catalog(config, *, force=False, accounts_dir=None):
@@ -675,17 +680,19 @@ def refresh_catalog(config, *, force=False, accounts_dir=None):
             if time.monotonic() - previous["checked_at"] < ttl:
                 continue
         try:
-            models = _fetch_catalogue(account, config, accounts_dir)
+            models, work_models = _fetch_catalogue(account, config, accounts_dir)
             fetched_at, failed, error = time.time(), False, ""
         except (HTTPError, URLError, OSError, ValueError) as exc:
             models = previous["models"] if previous else {}
+            work_models = previous.get("work_models") or {} if previous else {}
             fetched_at = previous["fetched_at"] if previous else None
             failed = True
             error = str(getattr(exc, "reason", "") or exc)[:200]
         # 取目录时可能刚轮换过 JWT（key 变了），落盘按最新凭证记账。
         with _lock:
             _catalog[_catalog_key(account, config)] = {
-                "models": models, "fetched_at": fetched_at,
+                "models": models, "work_models": work_models,
+                "fetched_at": fetched_at,
                 "checked_at": time.monotonic(), "failed": failed,
                 "error": error}
 
@@ -771,7 +778,18 @@ def model_entries(config):
     if not models:
         refresh_catalog(config)
         models = _models_for(config)
-    return [_model_entry(name, descriptor) for name, descriptor in models.items()]
+    entries = [_model_entry(name, descriptor) for name, descriptor in models.items()]
+    if models:
+        # Work 执行器（SOLO Work 层，auto 选型）对等暴露：请求 trae/work 即走。
+        entries.append({
+            "id": "work", "object": "model", "owned_by": ROUTE,
+            "name": "Trae Work（自动选型）",
+            "description": "Trae SOLO Work 执行器：上游在 Work 层模型清单内自动选型，"
+                           "回合会运行沙箱任务，消耗与 Agent 同一积分池（单回合更贵）",
+            "input_modalities": ["text"], "supports_vision": False,
+            "supports_tool_calls": True, "supports_reasoning": False,
+            "context_length": 200000, "context_window": 200000})
+    return entries
 
 
 def catalog_last_error(config):
@@ -1246,7 +1264,61 @@ def _common_params(account, edition, session_id):
     }, ensure_ascii=False)
 
 
-def _build_body(payload, account, descriptor, edition):
+def _is_work_model(model):
+    return str(model or "").strip().lower() in (
+        "work", "work-auto", "work/auto", "solo-work", "solo_work_remote")
+
+
+def _work_common_params(account, edition, session_id):
+    """SOLO Work 层的 common_params：上游按这套桌面字段识别 Work 客户端。"""
+    intl = edition == "sg"
+    uid = str(account.get("user_id") or "")
+    digest = sha256(("trae" + uid).encode("utf-8")).hexdigest()
+    device_id = str(int(digest[:32], 16) % 10 ** 16).zfill(16)
+    machine_id = sha256("\x1f".join(
+        (uid, device_id, "traework-linux-probe")).encode("utf-8")).hexdigest()
+    local_device_id = "aha-" + sha256(
+        ("local-" + uid + "-" + device_id).encode("utf-8")).hexdigest()[:32]
+    return json.dumps({
+        "language": "en-us" if intl else "zh-cn",
+        "app_language": LANGUAGE[edition], "quality": "stable",
+        "app_version": "3.3.96", "web_id": "", "user_identity": "Free",
+        "is_freshman": "0", "biz_user_id": uid, "user_unique_id": "",
+        "scope": "marscode-us" if intl else "marscode",
+        "tenant": "marscode",
+        "region": "US" if intl else "CN", "aiRegion": "US" if intl else "CN",
+        "is_privacy_mode": 0, "privacy_mode": "off", "solo_chat_mode": "work",
+        "icube_uid": uid, "user_id": uid, "device_id": device_id,
+        "local_device_id": local_device_id, "machine_id": machine_id,
+        "arch": "x64", "system": "linux", "build_version": "2.3.79946",
+        "vscode_version": "1.107.1", "os_name": "linux",
+        "os_version": "Linux x64", "os_release": "6.1", "platform": "electron",
+        "device_model": "TraeCode Linux", "device_manufacturer": "TraeCode",
+        "cpu": "x86_64", "cpu_brand": "x86_64", "cpu_speed": 0, "memory": 0,
+        "chat_mode": 1, "identity": "", "identity_str": "",
+        "product_code": "SOLO_Lite", "message_source": "manual",
+        "biz_session_id": session_id,
+    }, ensure_ascii=False)
+
+
+def _build_work_body(payload, account, edition):
+    """Work 执行器（solo_work_remote）的 create 请求体：auto 选型。"""
+    query = _query_text(payload)
+    session_id = _session_id(account, {"config_name": "work"})
+    initial = {
+        "chat_session_id": "", "content": [], "query": query,
+        "model_name": "", "agent_type": "solo_work_remote",
+        "agent_id": "solo_work_remote", "model_selection_strategy": "auto",
+        "common_params": _work_common_params(account, edition, session_id),
+        "__hit_shared_artifact_and_workroom": True, "__hit_my_space": True,
+    }
+    return {"mode": "work", "environment_id": "default",
+            "initial_message": initial, "env": "remote",
+            "auto_create_project": False, "origin": "web"}
+
+
+def _query_text(payload):
+    """OpenAI 消息 → 上游 query 文本（系统提示/工具协议在前，超长从头截断）。"""
     messages = payload.get("messages") if isinstance(payload.get("messages"), list) else []
     tools = payload.get("tools") if isinstance(payload.get("tools"), list) else []
     if _has_images(messages):
@@ -1263,8 +1335,12 @@ def _build_body(payload, account, descriptor, edition):
     if len(history) > budget:
         history = history[-budget:]
     query_text = "[System]\n" + prompt + ("\n\n" + history if history else "")
-    query = json.dumps([{"type": "text", "data": {"content": query_text}}],
-                       ensure_ascii=False)
+    return json.dumps([{"type": "text", "data": {"content": query_text}}],
+                      ensure_ascii=False)
+
+
+def _build_body(payload, account, descriptor, edition):
+    query = _query_text(payload)
     custom_model, _level = _apply_effort(descriptor, payload)
     session_id = _session_id(account, descriptor)
     initial = {
@@ -1696,6 +1772,11 @@ class _Translator:
 
     def feed(self, name, data):
         frames = []
+        if name in ("status_changed", "platform_timing", "metadata",
+                    "session_title_message", "session_icon_message",
+                    "timing_events"):
+            # Work 泳道的会话级噪声事件（标题/图标/计时/状态迁移），与回答无关。
+            return frames
         if name == "error":
             nested = data.get("error") if isinstance(data.get("error"), dict) else {}
             code = data.get("code") or data.get("error_code") or data.get("errorCode") \
@@ -2074,11 +2155,15 @@ def _open_chat_once(config, account, payload, accounts_dir):
     opener = _account_opener(account, config, accounts_dir)
     token = _token(account, config, accounts_dir)
     uid = account["uid"]
-    try:
-        descriptor = _resolve_model(config, account, payload.get("model"), accounts_dir)
-    except HTTPError:
-        raise
-    body = _build_body(payload, account, descriptor, edition)
+    work = _is_work_model(payload.get("model"))
+    if work:
+        body = _build_work_body(payload, account, edition)
+    else:
+        try:
+            descriptor = _resolve_model(config, account, payload.get("model"), accounts_dir)
+        except HTTPError:
+            raise
+        body = _build_body(payload, account, descriptor, edition)
 
     def _recover_orphans():
         # 双保险：本网关重启前在途的会话按日志停掉；上游登记但从未执行的
@@ -2125,8 +2210,12 @@ def _open_chat_once(config, account, payload, accounts_dir):
         # 回合已经建出来了却读不到事件流：主动停掉，别让它占着上游的并发槽。
         _finish_turn()
         raise
-    _custom, level = _apply_effort(descriptor, payload)
+    if work:
+        level = None
+    else:
+        _custom, level = _apply_effort(descriptor, payload)
     return _TraeChatStream(response, _Translator(
+        "work" if work else
         descriptor.get("config_name") or payload.get("model"),
         allowed_tools=_declared_tool_names(payload.get("tools"))),
         on_close=_finish_turn, on_end=_finish_turn), TraeAccount(account["uid"]), level

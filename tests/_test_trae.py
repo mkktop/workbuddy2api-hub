@@ -337,17 +337,78 @@ class TraeProtocolTests(unittest.TestCase):
                 chunks.append(json.loads(line[6:]))
         return chunks, account, effort
 
-    def test_catalog_lists_agent_models_only(self):
+    def test_catalog_lists_agent_models_plus_work_lane(self):
         entries = T.model_entries(self.config())
-        self.assertEqual([entry["id"] for entry in entries], ["Kimi-K3"])
+        self.assertEqual([entry["id"] for entry in entries], ["Kimi-K3", "work"])
         entry = entries[0]
         self.assertEqual(entry["context_length"], 262144)
         self.assertEqual(entry["max_output_tokens"], 64000)
         self.assertTrue(entry["supports_vision"])
         self.assertEqual(entry["reasoning_efforts"], ["low", "medium", "xhigh"])
+        work = entries[1]
+        self.assertEqual(work["name"], "Trae Work（自动选型）")
+        self.assertTrue(work["supports_tool_calls"])
         headers = self.fake.auth_headers("/api/remote/v1/models")
         self.assertEqual(headers.get("authorization"), "Cloud-IDE-JWT " + self.jwt)
         self.assertEqual(headers.get("x-user-region"), "CN")
+
+    def test_work_lane_end_to_end(self):
+        # trae/work：Work 执行器（solo_work_remote）——create 带 SOLO_Lite
+        # 参数层与 auto 选型；翻译器忽略 Work 会话噪声事件，正文照常增量。
+        self.fake.events = [
+            ("session_title_message", json.dumps({"session_title": "t"})),
+            ("status_changed", json.dumps({"new_status": 3})),
+            ("metadata", json.dumps({"message_type": "task"})),
+            ("platform_timing", json.dumps({"sandbox_name": "s"})),
+            ("timing_events", json.dumps({"model_name": "x"})),
+            ("session_icon_message", json.dumps({"session_icon": "chat"})),
+            ("plan_item", json.dumps({"reasoning_content": "", "thought": "",
+                                      "content": "hel"})),
+            ("plan_item", json.dumps({"reasoning_content": "", "thought": "",
+                                      "content": "hello"})),
+            ("model_config", json.dumps({"config_name": "Doubao-Seed-2.1-Turbo"})),
+            ("token_usage", json.dumps({"usage": {"prompt_tokens": 7,
+                                                  "completion_tokens": 5}})),
+            ("done", json.dumps({"status": "completed"})),
+            ("[DONE]", ""),
+        ]
+        chunks, _account, effort = self.chat(
+            {"model": "work", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertIsNone(effort, "Work 泳道没有思考档位映射")
+        self.assertEqual(self.fake.create_calls, 1)
+        body = self.fake.body("/chat_sessions")
+        self.assertEqual(body.get("mode"), "work")
+        initial = body.get("initial_message", {})
+        self.assertEqual(initial.get("agent_type"), "solo_work_remote")
+        self.assertEqual(initial.get("agent_id"), "solo_work_remote")
+        self.assertEqual(initial.get("model_selection_strategy"), "auto")
+        common = json.loads(initial.get("common_params") or "{}")
+        self.assertEqual(common.get("solo_chat_mode"), "work")
+        self.assertEqual(common.get("product_code"), "SOLO_Lite")
+        self.assertEqual(common.get("chat_mode"), 1)
+        self.assertTrue(common.get("device_id"))
+        self.assertTrue(initial.get("__hit_shared_artifact_and_workroom"))
+        text = "".join(chunk["choices"][0]["delta"].get("content", "")
+                       for chunk in chunks if chunk.get("choices"))
+        self.assertEqual(text, "hello", "Work 噪声事件不应混进正文，快照要正确去重")
+        usage = [chunk for chunk in chunks if chunk.get("usage")]
+        self.assertTrue(usage and usage[-1]["usage"].get("prompt_tokens") == 7)
+        self.assertIsNotNone(self.fake.wait_stop("s1"))
+
+    def test_work_model_alias_forms(self):
+        # 各种别名写法都进 Work 泳道；未知模型仍是 400 客户端错误。
+        for name in ("work", "work-auto", "solo-work", "SOLO_work_remote"):
+            self.fake.create_calls = 0
+            chunks, _account, _effort = self.chat(
+                {"model": name, "messages": [{"role": "user", "content": "hi"}]})
+            self.assertEqual(self.fake.create_calls, 1, name)
+            body = self.fake.body("/chat_sessions")
+            self.assertEqual(body.get("mode"), "work", name)
+        from urllib.error import HTTPError
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "no-such-model",
+                       "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(caught.exception.code, 400)
 
     def test_text_stream_is_deduplicated(self):
         chunks, account, _effort = self.chat({
