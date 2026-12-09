@@ -40,10 +40,9 @@ AUTH_URL = "https://www.trae.cn/authorization"
 OAUTH_TTL = 600
 CREDITS_TTL = 600
 CREDITS_RETRY = 60
-# operation_in_progress 的退避节奏（秒，累计 ~50 秒）；实测上游槽位在账号
-# 空闲下来后 ~90 秒内释放，24 秒窗口常常差一分钟熬不过去。账号在 Trae
-# 客户端里跑长任务时仍会阻塞更久，那种只能回 429 让客户端换号/等待。
-_CREATE_409_SLEEPS = (1, 2, 3, 4, 6, 8, 10, 16)
+# 991502 并发满的短退避（秒）：这种占用不泄漏会话，短候两试即可；更长的
+# 阻塞交给账号轮换与调用方重试。991210 收尾中则完全不重试（见 _create_session）。
+_CREATE_429_PARALLEL_SLEEPS = (2, 5)
 REMOTE_PATH = "/api/remote/v1"
 # 上游建连后可能只发排队/心跳帧而不出模型事件：等这么久还不来就停会话并回
 # 可重试错误，别把客户端的读超时耗光（参考实现同为 120 秒）。
@@ -1301,15 +1300,20 @@ def _http_detail(exc, limit=400):
 def _create_session(base, edition, token, body, timeout=60, opener=None,
                     on_conflict=None):
     url = base + "/chat_sessions"
-    # 账号上一回合尚未在上游收尾时，create 会回 409 operation_in_progress
-    # （code 991210）。短阻塞按退避吸收（累计 ~50 秒）；长阻塞（账号同时在
-    # Trae 客户端/网页端跑任务）等不过，回 429 可重试并把上游原因写明。
-    # 第一次撞上冲突时先回收日志里的孤儿会话（网关重启前的在途回合），
-    # 然后继续退避——槽位释放后重试就能过。
-    sleeps = _CREATE_409_SLEEPS
-    for attempt in range(len(sleeps) + 1):
+    # 上游两种占用，语义完全不同（2026-12-09 实测定论）：
+    #   * 409 991210 operation_in_progress：上一回合（或上一次被 409 的尝试
+    #     在上游登记的会话）正在收尾，窗口 ~1-2 分钟。**每次重试的 create
+    #     都会在上游再登记一个会话、把窗口往后推**——所以绝不重试：回收
+    #     一次（孤儿 + 幽灵会话）后立刻回 429 交还调用方。
+    #   * 429 991502 solo_agent_parallel_limit：并发真满（running 计数只算
+    #     真会话），不会登记新会话，短退避两试后按可重试 429 上报。
+    in_progress = False
+    parallel = False
+    detail = ""
+    status = 0
+    for attempt in range(len(_CREATE_429_PARALLEL_SLEEPS) + 1):
         if attempt:
-            time.sleep(sleeps[attempt - 1])
+            time.sleep(_CREATE_429_PARALLEL_SLEEPS[attempt - 1])
         try:
             response = _open(url, _web_headers(edition, token, stream=False),
                              body, timeout=timeout, opener=opener)
@@ -1321,27 +1325,27 @@ def _create_session(base, edition, token, body, timeout=60, opener=None,
                                              or "991210" in detail)
             parallel = status == 429 and ("parallel" in detail
                                           or "991502" in detail)
-            if (in_progress or parallel) and attempt == 0 \
-                    and on_conflict is not None:
-                try:
-                    on_conflict()
-                except Exception:
-                    pass
-            if (in_progress or parallel) and attempt < len(sleeps):
+            if in_progress:
+                if on_conflict is not None:
+                    try:
+                        on_conflict()
+                    except Exception:
+                        pass
+                raise _error(url, 429,
+                             "Trae 账号上一回合收尾中（operation_in_progress）："
+                             "约 1-2 分钟自动恢复。频繁重试会在上游多登记会话、"
+                             "把恢复窗口越推越远，请稍候再试或改用其它渠道/账号",
+                             retry_account=True) from None
+            if parallel and attempt < len(_CREATE_429_PARALLEL_SLEEPS):
                 continue
             if status in (401, 403):
                 raise _error(url, 401, "Trae 拒绝了当前凭证") from None
             if status == 429 or status == 409:
-                if in_progress:
-                    reason = "上一回合仍在收尾（operation_in_progress）"
-                elif parallel or status == 429:
-                    reason = "并发已满（每账号 2 个并行回合）"
-                else:
-                    reason = "会话被上游拒绝"
+                reason = "并发已满（每账号 2 个并行回合）" if parallel or status == 429 \
+                    else "会话被上游拒绝"
                 raise _error(url, 429,
-                             "Trae 账号占用中：%s（可能在 Trae 客户端/网页端"
-                             "使用中）。网关已退避重试约 50 秒仍拿不到槽位，"
-                             "请稍后再试或改用其它渠道/账号" % reason,
+                             "Trae 账号占用中：%s。请稍后再试或改用其它渠道/账号"
+                             % reason,
                              retry_account=True) from None
             if status == 400:
                 raise _error(url, 400, "Trae 拒绝了模型或请求参数" +
@@ -2024,6 +2028,47 @@ def _journal_stop_orphans(uid, accounts_dir, stop_one):
     return len(stopped)
 
 
+def _list_sessions(base, edition, token, opener=None):
+    """GET /chat_sessions：上游账号的会话列表（含 status 与 extra 元数据）。"""
+    url = base + "/chat_sessions"
+    try:
+        with _open(url, _web_headers(edition, token, stream=False),
+                   timeout=15, opener=opener) as response:
+            payload = _read_json(response, url)
+    except Exception:
+        return []
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    items = data.get("items")
+    return [row for row in items if isinstance(row, dict)] \
+        if isinstance(items, list) else []
+
+
+# status=1（登记了但从未执行）的会话没有这个字段；真正跑过回合的会话都有。
+_GHOST_MARKER = "__execution_version"
+
+
+def _sweep_ghost_sessions(base, edition, token, opener=None, cap=30):
+    """清扫「登记了但从未执行过」的幽灵会话（best-effort，返回清理数）。
+
+    create 撞 409 991210 时，上游会把这次尝试也登记成一个 status=1 的会话
+    （从不执行它；用户在 Trae 网页端会看到一堆死会话）。这些幽灵不占并发
+    槽（991502 的 running 计数只算真会话），清理是为了卫生与定位。真跑过
+    回合的会话（有 __execution_version）绝不触碰，不会误杀网页端在跑的任务。
+    """
+    stopped = 0
+    for item in _list_sessions(base, edition, token, opener=opener):
+        if stopped >= cap:
+            break
+        if item.get("status") != 1 or _GHOST_MARKER in (item.get("extra") or {}):
+            continue
+        sid = str(item.get("chat_session_id") or "")
+        if not sid:
+            continue
+        if _stop_session(base, edition, token, sid, "", opener=opener):
+            stopped += 1
+    return stopped
+
+
 def _open_chat_once(config, account, payload, accounts_dir):
     edition, _auth_host, base = _hosts(account, config)
     opener = _account_opener(account, config, accounts_dir)
@@ -2036,10 +2081,13 @@ def _open_chat_once(config, account, payload, accounts_dir):
     body = _build_body(payload, account, descriptor, edition)
 
     def _recover_orphans():
-        return _journal_stop_orphans(
+        # 双保险：本网关重启前在途的会话按日志停掉；上游登记但从未执行的
+        # 幽灵会话（历次 409 泄漏）按签名清扫。
+        _journal_stop_orphans(
             uid, accounts_dir,
             lambda sid, mid: _stop_session(base, edition, token, sid, mid,
                                            opener=opener))
+        return _sweep_ghost_sessions(base, edition, token, opener=opener)
 
     session_id = message_id = None
     try:

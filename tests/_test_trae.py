@@ -98,6 +98,8 @@ class FakeTrae(object):
         self.stop_status = 200
         self.stop_body = {"error": "x"}
         self.stop_calls = []
+        self.parallel_left = 0
+        self.sessions = []
         self.handler = self._handler()
 
     def _handler(self):
@@ -140,6 +142,13 @@ class FakeTrae(object):
                     if outer.create_429_first:
                         outer.create_429_first = False
                         return self._send(429, {"error": "busy"})
+                    if outer.parallel_left > 0:
+                        outer.parallel_left -= 1
+                        return self._send(429, {
+                            "code": 991502,
+                            "error": {"reason": "solo_agent_parallel_limit",
+                                      "limit": 2, "running": 2},
+                            "message": "solo agent parallel limit reached"})
                     if outer.create_status != 200:
                         return self._send(outer.create_status, {"error": "nope"})
                     return self._send(200, {"code": 0, "data": {
@@ -167,6 +176,10 @@ class FakeTrae(object):
                     if outer.catalog_status != 200:
                         return self._send(outer.catalog_status, {"error": "x"})
                     return self._send(200, outer.catalog)
+                if self.path.rstrip("/") == "/api/remote/v1/chat_sessions" \
+                        or self.path.startswith("/api/remote/v1/chat_sessions?"):
+                    return self._send(200, {"code": 0,
+                                            "data": {"items": outer.sessions}})
                 if "/chat_sessions/" in self.path and self.path.endswith(
                         self.path) and "/events" in self.path:
                     if outer.events_hold:
@@ -586,37 +599,48 @@ class TraeProtocolTests(unittest.TestCase):
             T._resolve_model(self.config(), {}, "Kimi-K3", self.dir)
         self.assertEqual(caught.exception.code, 503)
 
-    def test_create_409_in_progress_retries_then_succeeds(self):
-        # 账号上一回合还在收尾时 create 回 409 operation_in_progress：
-        # 按上游 retry_after 做有界退避重试，第 3 次成功，客户端无感。
-        self.fake.create_409_left = 2
-        chunks, _account, _effort = self.chat({
-            "model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
-        self.assertTrue(chunks)
-        self.assertEqual(self.fake.create_calls, 3)
-        text = "".join(chunk["choices"][0]["delta"].get("content", "")
-                       for chunk in chunks if chunk.get("choices"))
-        self.assertEqual(text, "hello")
-
-    def test_persistent_409_maps_to_retryable_429(self):
+    def test_create_409_in_progress_fails_fast_and_sweeps_ghosts(self):
+        # 991210 收尾中：绝不重试——实测每次重试的 create 都会在上游再登记
+        # 一个会话、把恢复窗口越推越远。只 create 一次，顺手清扫「登记了但
+        # 从未执行」的幽灵会话（有 __execution_version 的真会话不碰），然后
+        # 回带原因的可重试 429。
         from urllib.error import HTTPError
+        self.fake.sessions = [
+            {"chat_session_id": "ghost-1", "status": 1, "extra": {}},
+            {"chat_session_id": "ghost-2", "status": 1, "extra": {}},
+            {"chat_session_id": "real-run", "status": 1,
+             "extra": {"__execution_version": "v4"}},
+            {"chat_session_id": "done-1", "status": 5, "extra": {}},
+        ]
         self.fake.create_409_left = 99
-        real_sleeps = T._CREATE_409_SLEEPS
-        T._CREATE_409_SLEEPS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.3)
-        started = time.monotonic()
-        try:
-            with self.assertRaises(HTTPError) as caught:
-                self.chat({"model": "Kimi-K3",
-                           "messages": [{"role": "user", "content": "hi"}]})
-        finally:
-            T._CREATE_409_SLEEPS = real_sleeps
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "Kimi-K3",
+                       "messages": [{"role": "user", "content": "hi"}]})
         self.assertEqual(caught.exception.code, 429)
-        self.assertGreaterEqual(time.monotonic() - started, 0.8)
-        self.assertEqual(self.fake.create_calls, 7)
-        # 429 消息要带上上游具体原因，面板/用量日志才能区分「收尾中」和「并发满」。
+        self.assertEqual(self.fake.create_calls, 1, "991210 不应重试")
         body = json.loads(caught.exception.read().decode("utf-8"))
         self.assertIn("收尾", body["error"]["message"])
         self.assertIn("operation_in_progress", body["error"]["message"])
+        self.assertIn("频繁重试", body["error"]["message"])
+        stopped_sids = [sid for sid, _body in self.fake.stop_calls]
+        self.assertIn("ghost-1", stopped_sids)
+        self.assertIn("ghost-2", stopped_sids)
+        self.assertNotIn("real-run", stopped_sids, "真会话绝不能被清扫误停")
+        self.assertNotIn("done-1", stopped_sids)
+        # 清扫不应动本网关日志里的正常条目
+        self.assertEqual(T._journal_load(self.dir), [])
+
+    def test_create_429_parallel_retries_then_reports(self):
+        # 991502 并发满：不会登记新会话，短退避两试后按可重试 429 上报。
+        from urllib.error import HTTPError
+        self.fake.parallel_left = 99
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "Kimi-K3",
+                       "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(caught.exception.code, 429)
+        self.assertEqual(self.fake.create_calls, 3)
+        body = json.loads(caught.exception.read().decode("utf-8"))
+        self.assertIn("并发已满", body["error"]["message"])
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
@@ -641,21 +665,25 @@ class TraeProtocolTests(unittest.TestCase):
         self.assertEqual(T._journal_load(self.dir), [])
 
     def test_orphan_sessions_are_reclaimed_on_create_conflict(self):
-        # 网关重启前的在途回合（日志里的孤儿）占着并发槽：第一次 create 撞
-        # 409 时先停掉孤儿再退避重试，回合照常完成。
+        # 网关重启前的在途回合（日志里的孤儿）：create 撞 409 时先停掉孤儿
+        # 再上报 429；孤儿清掉后，调用方稍候重试即可成功。
+        from urllib.error import HTTPError
         uid = S.trae_config(self.dir)["accounts"][0]["uid"]
         with open(T._journal_path(self.dir), "w", encoding="utf-8") as fh:
             json.dump({"sessions": [{"uid": uid, "sid": "orphan-s",
                                      "mid": "orphan-m", "boot": "dead-boot",
                                      "at": time.time()}]}, fh)
         self.fake.create_409_left = 1
-        chunks, _account, _effort = self.chat(
-            {"model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
-        self.assertTrue(chunks)
-        self.assertEqual(self.fake.create_calls, 2)
+        with self.assertRaises(HTTPError) as caught:
+            self.chat({"model": "Kimi-K3",
+                       "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(caught.exception.code, 429)
+        self.assertEqual(self.fake.create_calls, 1)
         body = self.fake.wait_stop("orphan-s")
         self.assertIsNotNone(body, "create 409 时应先回收日志里的孤儿会话")
         self.assertEqual(body.get("chat_session_id"), "orphan-s")
+        # 请求结束（流未建立）后，孤儿条目也应从日志销账
+        self.assertEqual([row["sid"] for row in T._journal_load(self.dir)], [])
 
     def test_stop_failure_keeps_journal_entry(self):
         # stop 送达失败（上游 5xx）不能销账：那会把会话变成收不回的孤儿。
