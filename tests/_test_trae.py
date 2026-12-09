@@ -95,6 +95,8 @@ class FakeTrae(object):
                     ]}
         self.create_status = 200
         self.events_hold = False
+        self.stop_status = 200
+        self.stop_body = {"error": "x"}
         self.stop_calls = []
         self.handler = self._handler()
 
@@ -150,6 +152,8 @@ class FakeTrae(object):
                                                  if body else {}))
                     except (ValueError, UnicodeDecodeError):
                         outer.stop_calls.append((stop_sid, {}))
+                    if outer.stop_status != 200:
+                        return self._send(outer.stop_status, outer.stop_body)
                     return self._send(200, {"code": 0})
                 if self.path == "/trae/api/v2/pay/ide_user_ent_usage":
                     if outer.pay_status != 200:
@@ -609,6 +613,10 @@ class TraeProtocolTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 429)
         self.assertGreaterEqual(time.monotonic() - started, 0.8)
         self.assertEqual(self.fake.create_calls, 7)
+        # 429 消息要带上上游具体原因，面板/用量日志才能区分「收尾中」和「并发满」。
+        body = json.loads(caught.exception.read().decode("utf-8"))
+        self.assertIn("收尾", body["error"]["message"])
+        self.assertIn("operation_in_progress", body["error"]["message"])
 
     def test_client_disconnect_stops_upstream(self):
         stream, _account, _effort = T.open_chat(
@@ -649,6 +657,49 @@ class TraeProtocolTests(unittest.TestCase):
         self.assertIsNotNone(body, "create 409 时应先回收日志里的孤儿会话")
         self.assertEqual(body.get("chat_session_id"), "orphan-s")
 
+    def test_stop_failure_keeps_journal_entry(self):
+        # stop 送达失败（上游 5xx）不能销账：那会把会话变成收不回的孤儿。
+        # 重试 3 次仍失败则保留条目；恢复后按孤儿回收能正常销账。
+        stream, _account, _effort = T.open_chat(
+            self.config(), {"model": "Kimi-K3",
+                            "messages": [{"role": "user", "content": "hi"}]},
+            accounts_dir=self.dir)
+        self.assertTrue(stream.read1(64))
+        real = T._STOP_RETRY_SLEEP
+        T._STOP_RETRY_SLEEP = 0.01
+        self.fake.stop_status = 500
+        try:
+            stream.close()
+        finally:
+            T._STOP_RETRY_SLEEP = real
+        self.assertEqual(len(self.fake.stop_calls), 3, "stop 失败应重试 3 次")
+        uid = S.trae_config(self.dir)["accounts"][0]["uid"]
+        self.assertEqual([row["sid"] for row in T._journal_load(self.dir)],
+                         ["s1"], "stop 未送达时应保留日志条目")
+        self.fake.stop_calls.clear()
+        self.fake.stop_status = 200
+        count = T._journal_stop_orphans(
+            uid, self.dir,
+            lambda sid, mid: bool(T._stop_session(self.base, "cn", "x", sid, mid)))
+        self.assertEqual(count, 1)
+        self.assertEqual(T._journal_load(self.dir), [])
+
+    def test_stop_409_not_running_counts_as_delivered(self):
+        # 上游对已自行收尾的会话回 409 991201 "chat session is not running"
+        # （实测如此）：槽位已经空了，要按送达处理并销账，不能当失败重试。
+        self.fake.stop_status = 409
+        self.fake.stop_body = {"code": 991201,
+                               "message": "chat session is not running"}
+        chunks, _account, _effort = self.chat(
+            {"model": "Kimi-K3", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertTrue(chunks)
+        self.assertIsNotNone(self.fake.wait_stop("s1"))
+        deadline = time.monotonic() + 3
+        while T._journal_load(self.dir) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(T._journal_load(self.dir), [], "409 not running 应销账")
+        self.assertEqual(len(self.fake.stop_calls), 1, "不应重试")
+
     def test_journal_orphan_recovery_skips_live_sessions(self):
         # 本进程还开着的会话绝不能被冲突回收误停——那可能是另一个在出流的请求。
         uid = S.trae_config(self.dir)["accounts"][0]["uid"]
@@ -656,7 +707,7 @@ class TraeProtocolTests(unittest.TestCase):
         self.addCleanup(T._journal_release, uid, "live-s", self.dir)
         stopped = []
         count = T._journal_stop_orphans(
-            uid, self.dir, lambda sid, mid: stopped.append(sid))
+            uid, self.dir, lambda sid, mid: stopped.append(sid) or True)
         self.assertEqual(count, 0)
         self.assertEqual(stopped, [])
         # 同一账号下别的进程遗留（boot 不同）照常回收。
@@ -666,7 +717,7 @@ class TraeProtocolTests(unittest.TestCase):
         with open(T._journal_path(self.dir), "w", encoding="utf-8") as fh:
             json.dump({"sessions": rows}, fh)
         count = T._journal_stop_orphans(
-            uid, self.dir, lambda sid, mid: stopped.append(sid))
+            uid, self.dir, lambda sid, mid: stopped.append(sid) or True)
         self.assertEqual(count, 1)
         self.assertEqual(stopped, ["dead-s"])
         self.assertEqual([row["sid"] for row in T._journal_load(self.dir)],

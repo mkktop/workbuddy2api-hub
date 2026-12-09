@@ -40,9 +40,10 @@ AUTH_URL = "https://www.trae.cn/authorization"
 OAUTH_TTL = 600
 CREDITS_TTL = 600
 CREDITS_RETRY = 60
-# operation_in_progress 的退避节奏（秒）；account 在 Trae 客户端里跑长任务时
-# 会阻塞更久，这里只覆盖"上一回合正在收尾"的短窗口。
-_CREATE_409_SLEEPS = (1, 2, 3, 4, 6, 8)
+# operation_in_progress 的退避节奏（秒，累计 ~50 秒）；实测上游槽位在账号
+# 空闲下来后 ~90 秒内释放，24 秒窗口常常差一分钟熬不过去。账号在 Trae
+# 客户端里跑长任务时仍会阻塞更久，那种只能回 429 让客户端换号/等待。
+_CREATE_409_SLEEPS = (1, 2, 3, 4, 6, 8, 10, 16)
 REMOTE_PATH = "/api/remote/v1"
 # 上游建连后可能只发排队/心跳帧而不出模型事件：等这么久还不来就停会话并回
 # 可重试错误，别把客户端的读超时耗光（参考实现同为 120 秒）。
@@ -50,6 +51,8 @@ FIRST_EVENT_TIMEOUT = 120.0
 # 会话日志条目最长保留：超时的条目视为上游已自行过期，不再回收。
 SESSION_MAX_AGE = 6 * 3600
 SESSION_JOURNAL_NAME = "trae_sessions.json"
+# stop 送达失败时的重试间隔；仍失败则保留会话日志条目，等下次冲突再回收。
+_STOP_RETRY_SLEEP = 2.0
 MODEL_FUNCTIONS = "solo_agent_remote,solo_work_remote,solo_design_remote"
 DOCS_URL = "https://www.trae.cn/"
 CLIENT_TYPE = "web"
@@ -1299,8 +1302,8 @@ def _create_session(base, edition, token, body, timeout=60, opener=None,
                     on_conflict=None):
     url = base + "/chat_sessions"
     # 账号上一回合尚未在上游收尾时，create 会回 409 operation_in_progress
-    # （code 991210）。短阻塞按退避吸收（1+2+3+4+6+8≈24 秒）；长阻塞（账号
-    # 同时在 Trae 客户端/网页端跑任务）等不过，回 429 可重试并把原因写明。
+    # （code 991210）。短阻塞按退避吸收（累计 ~50 秒）；长阻塞（账号同时在
+    # Trae 客户端/网页端跑任务）等不过，回 429 可重试并把上游原因写明。
     # 第一次撞上冲突时先回收日志里的孤儿会话（网关重启前的在途回合），
     # 然后继续退避——槽位释放后重试就能过。
     sleeps = _CREATE_409_SLEEPS
@@ -1329,9 +1332,16 @@ def _create_session(base, edition, token, body, timeout=60, opener=None,
             if status in (401, 403):
                 raise _error(url, 401, "Trae 拒绝了当前凭证") from None
             if status == 429 or status == 409:
+                if in_progress:
+                    reason = "上一回合仍在收尾（operation_in_progress）"
+                elif parallel or status == 429:
+                    reason = "并发已满（每账号 2 个并行回合）"
+                else:
+                    reason = "会话被上游拒绝"
                 raise _error(url, 429,
-                             "Trae 账号有回合仍在进行（可能在 Trae 客户端/网页端"
-                             "使用中）或并发已满；等待其完成后再试",
+                             "Trae 账号占用中：%s（可能在 Trae 客户端/网页端"
+                             "使用中）。网关已退避重试约 50 秒仍拿不到槽位，"
+                             "请稍后再试或改用其它渠道/账号" % reason,
                              retry_account=True) from None
             if status == 400:
                 raise _error(url, 400, "Trae 拒绝了模型或请求参数" +
@@ -1893,15 +1903,31 @@ def _open_events(base, edition, token, session_id, message_id, opener=None):
 
 
 def _stop_session(base, edition, token, session_id, message_id, opener=None):
-    """回合结束（读完/断开/超时）时通知上游停止本轮；best-effort，不抛错。"""
+    """回合结束（读完/断开/超时）时通知上游停止本轮。
+
+    返回是否"槽位已无事可做"：2xx 是显式停止成功；上游回 409 991201
+    （chat session is not running，回合已自行收尾）或 404 991200（会话
+    不存在）同样说明槽位空了，按成功处理——实测上游对刚结束的会话一直
+    回 409，不能当失败重试并保留日志条目。其余错误返回 False，由调用方
+    重试并保留会话日志。
+    """
     url = base + "/chat_sessions/%s/stop" % session_id
     body = {"chat_session_id": session_id, "user_message_id": message_id}
     try:
         with _open(url, _web_headers(edition, token, stream=False), body,
                    timeout=5, opener=opener) as response:
             response.read(512)
+            return True
+    except HTTPError as exc:
+        detail = _http_detail(exc, 200)
+        _close_quietly(exc)
+        if exc.code == 404 and ("991200" in detail or "not found" in detail):
+            return True
+        if exc.code == 409 and ("991201" in detail or "not running" in detail):
+            return True
+        return False
     except Exception:
-        pass
+        return False
 
 
 # ------------------------------------------------------- 会话日志 / 孤儿回收
@@ -1959,6 +1985,16 @@ def _journal_release(uid, session_id, accounts_dir):
         _journal_save(accounts_dir, rows)
 
 
+def _journal_forget_live(uid, session_id):
+    """流已结束：只把会话移出本进程存活集，文件条目由调用方决定去留。
+
+    stop 失败时文件条目要保留（下次冲突按孤儿回收），但存活集必须清掉，
+    否则回收逻辑会把它当作本进程在途会话而永远不敢碰。
+    """
+    with _JOURNAL_LOCK:
+        _JOURNAL_LIVE.discard((uid, session_id))
+
+
 def _journal_stop_orphans(uid, accounts_dir, stop_one):
     """停掉日志里非本进程持有的会话，返回停掉的条数。
 
@@ -1974,10 +2010,11 @@ def _journal_stop_orphans(uid, accounts_dir, stop_one):
             if not sid or (uid, sid) in _JOURNAL_LIVE:
                 continue
             try:
-                stop_one(sid, str(row.get("mid") or ""))
-                stopped.append(sid)
+                ok = stop_one(sid, str(row.get("mid") or ""))
             except Exception:
-                continue
+                ok = False
+            if ok:
+                stopped.append(sid)
         if stopped:
             _journal_save(accounts_dir,
                           [row for row in _journal_load(accounts_dir)
@@ -2021,9 +2058,17 @@ def _open_chat_once(config, account, payload, accounts_dir):
 
     def _finish_turn():
         # 正常读完与提前断开共用：stop 上游会话 + 从日志里销账，别占着
-        # 并发槽（solo agent 每账号只允许 2 个并行回合）。
-        _stop_session(base, edition, token, session_id, message_id, opener=opener)
-        _journal_release(uid, session_id, accounts_dir)
+        # 并发槽（solo agent 每账号只允许 2 个并行回合）。stop 失败时重试
+        # 几次仍不成，就保留日志条目——下次 create 冲突时按孤儿回收；此刻
+        # 就销账会把会话变成收不回的孤儿。
+        _journal_forget_live(uid, session_id)
+        for _attempt in range(3):
+            if _stop_session(base, edition, token, session_id, message_id,
+                             opener=opener):
+                _journal_release(uid, session_id, accounts_dir)
+                return
+            time.sleep(_STOP_RETRY_SLEEP)
+        # 兜底：日志条目保留（6 小时后自然过期），下次冲突时还会尝试回收。
 
     try:
         response = _open_events(base, edition, token, session_id, message_id,
