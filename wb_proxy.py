@@ -13132,7 +13132,7 @@ def runtime_settings_view():
         "accounts_dir": ACCOUNTS_DIR,
         "usage_dir": USAGE_DIR,
         "settings_file": wb_settings.settings_path(ACCOUNTS_DIR),
-        "version": "2.4.6",
+        "version": "2.4.7",
     }
     # Trae 的积分走缓存展示；快照顺手触发一次后台刷新（有 TTL 节流），
     # 面板下一次拉取就能看到新数值，不需要手动点「刷新余额」。
@@ -23332,7 +23332,7 @@ class Handler(BaseHTTPRequestHandler):
             super().finish()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
-    server_version = "wb-proxy/2.4.6"
+    server_version = "wb-proxy/2.4.7"
     def log_message(self, fmt, *args):
         # 静默过滤前端看板高频定时心跳的正常 200 GET 请求（/logs、/usage、/accounts 轮询等）
         # 避免自增死循环刷屏与日志污染。遇 4xx/5xx 异常或所有非 GET 业务操作依然如实记录。

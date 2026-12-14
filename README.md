@@ -107,7 +107,7 @@ docker compose up -d            # 首次启动
 docker compose pull && docker compose up -d   # 更新镜像
 ```
 
-- 建议生产环境把 `:latest` 换成固定版本标签（如 `:v2.4.6`），回滚时改回旧标签并 `docker compose up -d` 即可。
+- 建议生产环境把 `:latest` 换成固定版本标签（如 `:v2.4.7`），回滚时改回旧标签并 `docker compose up -d` 即可。
 - Compose 默认以 root（`0:0`）运行；如需以宿主用户运行，设置 `PUID` / `PGID` 并确保 `accounts/`、`usage/` 可写。
 - Docker 镜像在构建阶段已经编译好当前架构的 Go/uTLS 桥，容器内不需要 Go。未设置 `WB_TLS_FINGERPRINT` 时默认 `auto`；如需彻底关闭桥，可加 `- WB_TLS_FINGERPRINT=python`，卷中的账号、设置和用量不会因此改变。
 - 启动后访问 **Web 看板** `http://<主机>:8788/`（默认密码 `admin`，首次登录请修改）与 **API 地址** `http://<主机>:8788/v1`。
@@ -357,12 +357,6 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 <a id="release"></a>
 ## 更新与发布
-
-### Unreleased
-
-- 运行详情、数据看板和积分扣减历史支持 Loomy 上游返回的实际积分消耗。点「运行详情 → Loomy → Loomy 官方扣分记录」可单独查看账号流水。账单没有网关请求 ID，因此不按时间猜测归属或重复入账。Loomy 对话上游超时延长至 300 秒。
-
-- 新增默认关闭的 Loomy 文本渠道，支持短信、密码、桌面会话导入和手填 Session，可选自动续期，支持多账号切换、动态模型目录和积分查询。
 
 ### 发布流程
 

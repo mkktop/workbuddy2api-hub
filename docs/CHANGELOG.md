@@ -1,4 +1,4 @@
-## Unreleased
+## v2.4.7
 
 - **Trae Work 执行器接入（`trae/work`）**：SOLO Work 层（`solo_work_remote`）作为与 Agent 对等的执行器正式接入——此前误判「账号没有 Work 权益」而搁置（`available_endpoint` 字段与 Work 可用性无关，`2001 failed to get app config` 是企业 Raw 通道的门槛）。实测免费账号 Work create 直接 200：请求体带 `mode=work` + SOLO_Lite `common_params` 桌面参数层（device_id/machine_id/build_version 2.3.79946 等）+ `__hit_shared_artifact_and_workroom`/`__hit_my_space`，auto 选型由上游在 Work 层 28 个模型内自选（实测选中 Doubao-Seed-2.1-Turbo）；事件流与 Agent 同端点，新增翻译器忽略 `status_changed`/`metadata`/`session_title_message` 等会话噪声事件。模型表新增 `trae/work` 条目。注意：Work 与 Agent **共享账号级 2 并发槽与同一积分池**（实测 Work 简单回合 ~1.7 积分，Agent 约 0.1），并发占用时 Work 同样吃 429。
 - **Trae 991210 风暴根因修复（fail-fast）**：实锤了连续失败的完整机制——create 撞 `409 991210 operation_in_progress` 时，上游会把**这次被拒的尝试也登记成一个 status=1 的「从未执行」会话**（时间戳与退避节奏逐一吻合；`GET /chat_sessions` 列表可见），每次重试都把约 1-2 分钟的收尾窗口往后推：网关退避 9 连发 × 客户端每分钟重试 = 窗口永不到期，风暴自我维持；停手后 ~2 分钟自动恢复。实测 `991502` 并发满的 `running` 计数只算真会话——幽灵不占槽，占槽的只有真回合。因此改为：991210 **绝不重试**，立即回 429（消息写明「频繁重试会延长恢复窗口」）；新增 `GET /chat_sessions` 列表与幽灵清扫（`__execution_version` 签名识别从未执行的会话，绝不误删真任务）；991502 保留短退避两试。废弃此前的 50 秒 8 连发退避（该方案会让风暴恶化）。
@@ -7,6 +7,9 @@
 - **Trae CN 渠道**：新增 `wb_trae.py` 与 `trae/` 出口，作为与 WorkBuddy、CodeArts、MiniMax 对等的文本渠道。账号支持**浏览器授权登录**（Trae 回调固定落在 `127.0.0.1:<端口>/authorize`，面板轮询授权结果并自动入库；远程部署仍可手工粘贴 JWT），也可以手工保存 Cloud-IDE-JWT 与 refresh token，JWT 临近过期时自动调用 `ExchangeToken` 续期并回写 `settings.json`；模型目录取自网页版 `GET /api/remote/v1/models`（5 分钟缓存，失败沿用上次结果）；对话走 remote 两步式会话（`chat_sessions` + `events`），把累积快照转成标准 Chat SSE、思考内容转 `reasoning_content`、`<opencode_tool_call>` 文本块转 `tool_calls`，并映射 `token_usage`；只转发调用方声明的工具、内部工具调用一律丢弃；remote 通道实测不认网页版媒体块，带图请求明确返回 400 而不是静默丢图。账号卡片支持「刷新余额」（官方 `ide_user_ent_usage`：套餐档位、剩余/已用/总额积分）。面板新增账号表单、有效期徽标、运行页渠道卡片与模型表「订阅积分」标签；额度按 `trae:unpriced` 记账。新增 `tests/_test_trae.py`（设置、目录、续期、SSE 转换、浏览器授权、图片/积分与网关端到端）。
 - **看板内置对话页**：新增「对话」标签页，登录面板后可直接和网关模型多轮对话。支持流式回复、思维链折叠、Markdown / 代码块 / 表格、停止与重新生成、复制、会话重命名 / 删除；会话记录保存在浏览器本地（IndexedDB，含图片原件；不可用时退回 localStorage，图片不持久化）。请求通过面板会话令牌调用 `/v1/chat/completions`，与客户端请求一样计入用量并参与账号调度；携带稳定的 `X-Conversation-Id` 保持会话亲和。
 - **对话页增强项**：图片附件（压缩后以 `image_url` data URI 随当前轮发送，历史轮只保留文字占位）、文本文件附件（≤256KB，并入正文）、浏览器语音输入与朗读。语音功能不可用时对应入口自动隐藏。
+- **Loomy 文本渠道（科大讯飞）**：新增默认关闭的 `loomy/` 出口，内置短信验证码、讯飞密码、导入桌面 `auth-session.json`、手填 session 四种登录；可选自动续期（加密保存登录资料，14 天会话到期前 3 天重新登录，失败保留原会话并至少间隔 6 小时再试）；支持多账号切换、动态模型目录与积分余额查询，对话上游超时放宽到 300 秒。短信与密码登录需在运行网关的 Python 环境可选安装 loomy2api，桌面导入与手填 session 无需安装。
+- **Loomy 积分计量**：运行详情、数据看板与扣分历史支持上游返回的实际积分消耗（`points_consumed` 只取最后一次快照，不累加）；「运行详情 → Loomy → Loomy 官方扣分记录」可单独查看账号流水，账单没有网关请求 ID，因此不按时间猜测归属或重复入账；`loomy:*` 标记为不可计价，不按 WorkBuddy 单价估算。
+- 全量测试：**321 个套件：239 个 Python + 82 个 JS，321 passed, 0 failed, 0 skipped**。
 
 ## v2.4.6
 
