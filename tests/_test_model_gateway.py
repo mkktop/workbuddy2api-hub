@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,6 +23,7 @@ ACCOUNTS = os.environ["ACCOUNTS_DIR"]
 
 import wb_minimax
 import wb_api_channels
+import wb_loomy
 import wb_channels
 import wb_model_gateway as routing
 import wb_proxy as gateway
@@ -50,7 +52,8 @@ class ModelGatewayTest(unittest.TestCase):
         settings.set_enable_anthropic_messages(ACCOUNTS, True)
         settings.set_api_keys(ACCOUNTS, [
             {"id": "multi-key", "key": KEY,
-             "models": ["wb-cn/*", INTL_MODEL, "fixture/*", "codearts/*", "offline/*", "minimax/*", "zhipu/*", "deepseek/*"]},
+             "models": ["wb-cn/*", INTL_MODEL, "fixture/*", "codearts/*", "offline/*",
+                        "minimax/*", "zhipu/*", "deepseek/*", "loomy/*"]},
             {"id": "cn-key", "key": BOUND_KEY, "realm": "cn", "models": ["*"]},
             {"id": "account-key", "key": ACCOUNT_KEY, "accounts": ["mock-account"]},
             {"id": "minimax-key", "key": MINIMAX_KEY, "realm": "minimax"},
@@ -672,6 +675,230 @@ class ModelGatewayTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertFalse(saved["channels"]["deepseek"])
             self.assertEqual(self.request("/v1/chat/completions", self.chat(deepseek))[0], 503)
+
+    def test_loomy_session_catalogue_points_and_failover(self):
+        self.addCleanup(settings.save, ACCOUNTS, json.loads(json.dumps(settings.load(ACCOUNTS))))
+        self.use(gateway, "open_upstream_with_fallback", OPEN_WITH_FALLBACK)
+        self.use(wb_api_channels, "_loomy_catalog", {})
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        sessions = ["expired-session", "active-session"]
+        for session in sessions:
+            patch_body = {"api_channel_account": {"channel": "loomy", "account": {"api_key": session}}}
+            status, saved = self.request("/settings/save", patch_body, extra_headers=panel)
+            self.assertEqual(status, 200, saved)
+            self.assertNotIn(session, json.dumps(saved))
+            self.assertFalse(saved["channels"]["loomy"])
+        uid = saved["api_channel_accounts"]["loomy"][1]["uid"]
+        model = "loomy/spark-x"
+        self.assertEqual(self.request("/v1/chat/completions", self.chat(model))[0], 503)
+        self.assertEqual(self.request("/settings/save", {"channels": {"loomy": True}}, extra_headers=panel)[0], 200)
+        self.assertNotIn(sessions[1], json.dumps(self.request("/settings", extra_headers=panel)[1]))
+        traces, chats = set(), []
+        charges = iter(["0.125", 0.25, 0.375, 0, None, 0.001])
+
+        def upstream(req, timeout):
+            session = req.get_header("Token")
+            self.assertIn(session, sessions)
+            self.assertEqual(req.get_header("Authorization"), "Bearer " + session)
+            self.assertTrue(req.get_header("Loomy-version"))
+            trace = req.get_header("Traceparent")
+            self.assertRegex(trace, r"^00-[0-9a-f]{32}-[0-9a-f]{16}-01$")
+            self.assertNotIn(trace, traces)
+            traces.add(trace)
+            base = "https://loomyad.xunfei.cn/api/v1/"
+            self.assertTrue(req.full_url.startswith(base))
+            path = req.full_url[len(base):]
+            if path == "chat/completions":
+                self.assertEqual(timeout, 300)
+                chats.append((session, json.loads(req.data)))
+            if session == sessions[0]:
+                raise HTTPError(req.full_url, 401, "expired", None, None)
+            if path == "models":
+                data = [{"id": "spark-x", "context_length": 128000, "max_output_tokens": 4096,
+                         "capabilities": {"reasoning": True, "function_calling": True},
+                         "modalities": ["text", "image"], "multiplier": 0.1,
+                         "reasoning_efforts": ["low", "high"]},
+                        {"id": "qwen-image-3.0-pro"}, {"id": "embed", "type": "embedding"}]
+            elif path == "points/records?record_type=all&page_no=1&page_size=1":
+                data = {"balance": 12, "dailyBalance": 0, "availableBalance": 12, "list": ["private"]}
+            elif path == "points/records?record_type=all&page_no=1&page_size=50":
+                data = {"list": [{"direction": "debit", "createdAt": 1797220874, "pointsActual": "1",
+                                  "modelName": "spark-x2.6-low", "description": "private"},
+                                 {"direction": "credit", "createdAt": 1797220800, "pointsActual": 50},
+                                 {"direction": "debit", "createdAt": 1797220800, "pointsActual": "NaN"}]}
+            else:
+                self.assertEqual(path, "chat/completions")
+                stream, _, _ = self.open_upstream(chats[-1][1], target_realm="loomy", allow_realm_fallback=False)
+                self.assertTrue(chats[-1][1]["stream_options"]["include_usage"])
+                points = next(charges)
+                if points is not None:
+                    # A trailing points-only frame must not wipe the token totals.
+                    # Repeated snapshots describe one charge, not two.
+                    frame = json.dumps({"choices": [], "usage": {"points_consumed": points}})
+                    stream = io.BytesIO(stream.getvalue().replace(
+                        b"data: [DONE]", ("data: " + frame + "\n\n").encode() * 2 + b"data: [DONE]"))
+                stream.headers = Message()
+                stream.headers["Content-Type"] = "text/event-stream"
+                return stream
+            return io.BytesIO(json.dumps({"data": data}).encode())
+
+        with patch.object(wb_api_channels._http, "open", side_effect=upstream):
+            status, doc = self.request("/v1/models")
+            self.assertEqual(status, 200, doc)
+            row, = [m for m in doc["data"] if m["route_realm"] == "loomy"]
+            self.assertEqual((row["id"], row["context_window"], row["max_output"]), (model, 128000, 4096))
+            self.assertEqual(row["credits"], 0.1)
+            self.assertTrue(row["supports_vision"] and row["supports_tool_calls"] and row["supports_reasoning"])
+            self.assertEqual(self.request("/v1/chat/completions", self.chat("loomy/unknown"))[0], 404)
+            self.assertEqual(self.request("/v1/chat/completions", self.chat(model), key=BOUND_KEY)[0], 403)
+            self.assertFalse(chats)
+            status, result = self.request("/v1/chat/completions", self.chat(model, reasoning_effort="none"))
+            self.assertEqual((status, result.get("model")), (200, model), result)
+            self.assertEqual(result["choices"][0]["message"]["content"], "pong")
+            self.assertEqual([s for s, _ in chats], sessions)
+            body = chats[-1][1]
+            self.assertEqual((body["model"], body["stream"], body["enable_thinking"]), ("spark-x", True, False))
+            usage, = self.request("/usage/recent?realm=loomy", extra_headers=panel)[1]["rows"]
+            self.assertEqual((usage["account"], usage["cost_policy"]), (uid, "loomy:unpriced"))
+            self.assertEqual((usage["credit"], usage["total_tokens"]), (0.125, 3))
+            self.assertIsNone(usage["cost_cny"])
+            status, raw = self.request("/v1/messages", self.chat(model, max_tokens=32, stream=True))
+            self.assertEqual(status, 200, raw)
+            self.assertIn("pong", raw)
+            status, result = self.request("/v1/responses", {"model": model, "input": "ping"})
+            self.assertEqual((status, result.get("model")), (200, model), result)
+            for path, body in (("/v1/chat/completions", self.chat(model, stream=True)),
+                               ("/v1/messages", self.chat(model, max_tokens=32)),
+                               ("/v1/responses", {"model": model, "input": "ping", "stream": True})):
+                self.assertEqual(self.request(path, body)[0], 200)
+            recent = self.request("/usage/recent?realm=loomy&limit=10", extra_headers=panel)[1]["rows"]
+            self.assertEqual([r.get("credit") for r in reversed(recent)], [0.125, 0.25, 0.375, 0, None, 0.001])
+            self.assertTrue(all(r["total_tokens"] == 3 for r in recent))
+            status, analytics = self.request("/usage/analytics?realm=loomy&range=today", extra_headers=panel)
+            self.assertEqual(status, 200, analytics)
+            for item in (analytics["summary"], analytics["models"][0], analytics["accounts"][0]):
+                for period in ("window", "all_time"):
+                    self.assertAlmostEqual(item[period]["credit"], 0.751)
+                    self.assertEqual(item[period]["loomy_points_reports"], 5)
+            series = self.request("/usage/timeseries?realm=loomy&range=today", extra_headers=panel)[1]
+            self.assertAlmostEqual(sum(r["credit"] for r in series["credits"]), 0.751)
+            path = "/panel/channel-balance?channel=loomy&uid=" + uid
+            self.assertEqual(self.request(path)[0], 401)
+            self.assertEqual(self.request(path, extra_headers=panel),
+                             (200, {"remaining": 12, "balance": 12, "daily_balance": 0}))
+            path = "/panel/loomy/debits?uid=" + uid
+            self.assertEqual(self.request(path)[0], 401)
+            self.assertEqual(self.request(path, extra_headers=panel),
+                             (200, {"rows": [{"at": 1797220874, "credit": 1, "model": "spark-x2.6-low"}]}))
+            config = settings.api_text_config(ACCOUNTS, "loomy")
+            with patch.object(wb_api_channels._http, "open", side_effect=TimeoutError()) as send:
+                with self.assertRaises(HTTPError) as error:
+                    wb_api_channels.open_chat("loomy", config, self.chat(model))
+                self.assertEqual(error.exception.code, 504)
+                self.assertTrue(error.exception.account_uid)
+                send.assert_called_once()
+            with patch.object(wb_api_channels._http, "open", side_effect=OSError("offline")):
+                cached, meta = wb_api_channels.model_catalog("loomy", config, force=True)
+                self.assertTrue(meta["stale"])
+                self.assertEqual([m["id"] for m in cached], ["spark-x"])
+                changed = {"enabled": True, "accounts": [{"api_key": "different-session"}]}
+                self.assertEqual(wb_api_channels.model_catalog("loomy", changed)[0], [])
+
+    def test_loomy_points_validation_and_isolation(self):
+        for invalid in (None, -1, True, "NaN", "Infinity", "n/a", {}):
+            usage = {"points_consumed": invalid, "total_tokens": 42}
+            self.assertIsNone(gateway._extract_usage(usage, "loomy")["credit"])
+        usage = {"credit": 7, "points_consumed": "0.003"}
+        self.assertEqual(gateway._extract_usage(usage, "cn")["credit"], 7)
+        self.assertEqual(gateway._extract_usage(usage, "loomy")["credit"], 0.003)
+        self.assertEqual(gateway._stream_usage(usage, {"total_tokens": 20})["points_consumed"], 0.003)
+        self.assertEqual(gateway.sum_usage(gateway.sum_usage(None, usage), usage)["points_consumed"], 0.006)
+
+    def test_loomy_without_optional_phone_package(self):
+        self.addCleanup(settings.save, ACCOUNTS, json.loads(json.dumps(settings.load(ACCOUNTS))))
+        settings.set_channel_states(ACCOUNTS, {"loomy": True})
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        with patch.dict(sys.modules, {"loomy2api": None, "loomy2api.account": None}):
+            status, error = self.request("/panel/loomy/sms", {"phone": "13900000000"}, extra_headers=panel)
+            self.assertEqual(status, 400)
+            self.assertIn("loomy2api", error["error"]["message"])
+            status, result = self.request("/panel/loomy/login", {
+                "mode": "desktop", "session": "session-only", "updatedAt": int(time.time() * 1000)
+            }, extra_headers=panel)
+            self.assertEqual(status, 200, result)
+            self.assertNotIn("session-only", json.dumps(result))
+
+    def test_loomy_panel_login_and_renewal(self):
+        self.addCleanup(settings.save, ACCOUNTS, json.loads(json.dumps(settings.load(ACCOUNTS))))
+        panel = {"X-Panel-Token": gateway.PANEL.create()}
+        self.use(wb_loomy, "_sms", {})
+        settings.set_channel_states(ACCOUNTS, {"loomy": True})
+        phone = "13900000000"
+        login = "/panel/loomy/login"
+        sms = "/panel/loomy/sms"
+        renew = "/panel/loomy/renew"
+        def rows():
+            return settings.api_text_config(ACCOUNTS, "loomy")["accounts"]
+
+        with patch.object(wb_loomy, "_client") as factory:
+            client = factory.return_value
+            for path in (sms, login, renew):
+                self.assertEqual(self.request(path, {"phone": phone})[0], 401)
+            factory.assert_not_called()
+            client.send_sms_code.return_value = {"data": {"msgid": "upstream-id"}}
+            client.login_by_sms.return_value = {"session": "sms-session", "userid": "user-1"}
+            status, result = self.request(sms, {"phone": phone}, extra_headers=panel)
+            self.assertEqual(status, 200, result)
+            self.assertNotIn("upstream-id", json.dumps(result))
+            self.assertEqual(self.request(sms, {"phone": phone}, extra_headers=panel)[0], 400)
+            client.send_sms_code.assert_called_once()
+            body = {"phone": phone, "mode": "sms", "challenge": result["challenge"], "code": "012345"}
+            self.assertEqual(self.request(login, dict(body, phone="13800000000"), extra_headers=panel)[0], 400)
+            status, result = self.request(login, body, extra_headers=panel)
+            self.assertEqual(status, 200, result)
+            uid = result["uid"]
+            self.assertNotIn("sms-session", json.dumps(result))
+            self.assertEqual(self.request(login, body, extra_headers=panel)[0], 400)
+            self.assertEqual(rows()[0]["api_key"], "sms-session")
+            self.assertNotIn("loomy_renewal", rows()[0])
+            self.assertEqual(client.login_by_sms.call_args.kwargs, client.send_sms_code.call_args.kwargs)
+            password = "private-login-password"
+            body = {"mode": "password", "phone": phone, "password": password, "auto_renew": True}
+            client.login_by_password.return_value = {"session": "password-session", "userid": "user-1"}
+            status, result = self.request(login, body, extra_headers=panel)
+            self.assertEqual((status, result.get("uid")), (200, uid), result)
+            self.assertEqual(len(rows()), 1)
+            self.assertNotIn(password, json.dumps(settings.load(ACCOUNTS)))
+            view = json.dumps(self.request("/settings", extra_headers=panel)[1])
+            for private in (password, phone, "password-session", "loomy_renewal"):
+                self.assertNotIn(private, view)
+            public, = result["api_channel_accounts"]["loomy"]
+            self.assertTrue(public["auto_renew"])
+            self.assertGreater(public["expires_at"], time.time() + 13 * 86400)
+            wb_loomy.refresh_due(ACCOUNTS)
+            client.login_by_password.assert_called_once()
+            client.login_by_password.return_value = {"session": "renewed-session", "userid": "user-1"}
+            with patch.object(wb_loomy, "RENEW_BEFORE", 15 * 86400):
+                wb_loomy.refresh_due(ACCOUNTS)
+            self.assertEqual(rows()[0]["api_key"], "renewed-session")
+            self.assertEqual(client.login_by_password.call_args_list[0], client.login_by_password.call_args_list[1])
+            client.login_by_password.side_effect = RuntimeError(password)
+            status, result = self.request(renew, {"uid": uid}, extra_headers=panel)
+            self.assertEqual(status, 400)
+            self.assertNotIn(password, json.dumps(result))
+            self.assertEqual(rows()[0]["api_key"], "renewed-session")
+            settings.set_api_text_account(ACCOUNTS, "loomy", {"uid": uid, "auto_renew": False})
+            self.assertNotIn("loomy_renewal", rows()[0])
+            desktop = {"mode": "desktop", "session": "desktop-session", "updatedAt": 1000}
+            self.assertEqual(self.request(login, desktop, extra_headers=panel)[0], 400)
+            desktop.update(updatedAt=int(time.time() * 1000), userid="user-2")
+            status, result = self.request(login, desktop, extra_headers=panel)
+            self.assertEqual(status, 200, result)
+            self.assertNotIn("desktop-session", json.dumps(result))
+            self.assertEqual(len(rows()), 2)
+            self.assertEqual(rows()[1]["loomy_mode"], "desktop")
+            settings.set_api_text_account(ACCOUNTS, "loomy", {"uid": result["uid"], "api_key": "manual-session"})
+            self.assertNotIn("expires_at", rows()[1])
 
     def test_channel_switches_are_independent_of_accounts_and_legacy_default(self):
         original = json.loads(json.dumps(settings.load(ACCOUNTS)))

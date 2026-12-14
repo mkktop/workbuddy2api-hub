@@ -402,6 +402,9 @@ class RuntimeTrimTests(unittest.TestCase):
         # optional dependency is absent; it is not part of the trimmed runtime.
         covered.add("Lib/site-packages/yaml/__init__.py")
         covered.add("Lib/yaml/__init__.py")
+        # Only phone login uses this optional package. The gateway and Loomy
+        # session imports must still work in the portable runtime without it.
+        covered.add("Lib/loomy2api/__init__.py")
         missing = [m for m in needed
                    if ("Lib/%s.py" % m) not in covered and ("Lib/%s/__init__.py" % m) not in covered]
         self.assertEqual(missing, [], "这些导入没有出现在运行时常量表里：%s" % missing)

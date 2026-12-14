@@ -597,6 +597,13 @@ def set_api_text_account(accounts_dir, realm, patch):
             if existing is None:
                 accounts.append(updated)
             else:
+                if realm == "loomy":
+                    if key != existing["api_key"]:
+                        for field in ("loomy_mode", "loomy_user", "expires_at", "loomy_renewal", "renew_failed"):
+                            existing.pop(field, None)
+                    if patch.get("auto_renew") is False:
+                        existing.pop("loomy_renewal", None)
+                        existing.pop("renew_failed", None)
                 existing.update(updated)
         data = load(accounts_dir)
         data[realm] = config

@@ -1,6 +1,6 @@
 # WorkBuddy2API-Hub — 国际版 / 国内版多账号网关
 
-> 面向多上游平台的本地模型网关，提供 OpenAI 兼容 API、多账号池、独立出口、自动故障转移和可视化看板。目前支持 WorkBuddy（国际版 / 国内版）、华为云 CodeArts、MiniMax 官方订阅、智谱编程套餐、DeepSeek API 与 Trae CN。
+> 面向多上游平台的本地模型网关，提供 OpenAI 兼容 API、多账号池、独立出口、自动故障转移和可视化看板。目前支持 WorkBuddy（国际版 / 国内版）、华为云 CodeArts、MiniMax 官方订阅、智谱编程套餐、DeepSeek API、Trae CN 与 Loomy。
 
 <p align="center">
   <a href="https://github.com/mkktop/workbuddy2api-hub/releases"><img src="https://img.shields.io/github/v/release/mkktop/workbuddy2api-hub?style=flat-square&label=release" alt="Release"></a>
@@ -165,7 +165,24 @@ CodeArts 的模型 ID 按上游目录**精确匹配**：`deepseek-v4.1-flash` �
 
 ### 文本渠道与账号
 
-在「设置 → API 与出口 → 文本渠道」勾选开放的渠道，再到「账号」选择对应渠道添加凭证。WorkBuddy 国际版、WorkBuddy 国内版、MiniMax、CodeArts、智谱、DeepSeek 和 Trae CN 可以独立启停。停用渠道会保留已有账号和账号设置。
+在「设置 → API 与出口 → 文本渠道」勾选开放的渠道，再到「账号」选择对应渠道添加凭证。WorkBuddy 国际版、WorkBuddy 国内版、MiniMax、CodeArts、智谱、DeepSeek、Trae CN 和 Loomy 可以独立启停。停用渠道会保留已有账号和账号设置。
+
+### Loomy（科大讯飞）
+
+启用 Loomy 后，在「账号 → Loomy → 添加账号」选择登录方式。网关直接连接 Loomy，无需另起 [loomy2api](https://github.com/Patrick130306/loomy2api) 服务。
+
+- **短信验证码**。填写手机号，点击「发送验证码」，在 5 分钟内填写 6 位验证码并登录。
+- **密码登录**。使用讯飞账号中心设置的密码。勾选自动续期后，网关加密保存登录资料，每 30 分钟检查一次，在 14 天会话到期前 3 天尝试重新登录。失败后保留原会话，至少间隔 6 小时再自动重试。可在账号卡片手动续期，或点「编辑」关闭续期并删除已存密码。请保护整个账号目录，密钥文件 `accounts/.loomy.key` 和 `settings.json` 一起可解密登录资料。
+- **导入桌面会话**。在本机选择自己已登录的 Loomy 桌面端 `userData/auth-session.json` 文件，面板只提交会话、用户 ID 和更新时间，不扫描其他用户。过期后请重新导入。
+- **手填 Session**。粘贴自己账号的 `session` 值，不带 `Bearer`。手填的会话无法推算到期时间。编辑时留空可保留原会话。
+
+短信、密码和自动续期使用参考项目的可选登录模块。在运行网关的 Python 环境中安装后重启即可。桌面导入和手填会话无需安装。
+
+```bash
+python -m pip install --no-deps https://github.com/Patrick130306/loomy2api/archive/a07287f2be2b964367cc9cc923f1bc77ee1c5c14.zip
+```
+
+客户端使用本项目的网关 Key，通过 `GET /v1/models` 查看可用模型，按原大小写填写完整 ID，例如 `loomy/spark-x2.6`。支持 Chat Completions、Responses 和 Messages。多个账号轮流使用，遇到鉴权失败、积分不足或限流时会尝试下一个获授权账号。账号卡片可查询剩余积分。运行详情按上游 `usage.points_consumed` 记录实际扣分，未返回时显示「—」，汇总只累加已知积分。货币价格仍标记为 `loomy:unpriced`，不按 WorkBuddy 单价估算。
 
 ### MiniMax 官方套餐
 
@@ -246,6 +263,7 @@ OpenAI 兼容客户端统一使用 **Base URL `http://127.0.0.1:8788/v1`**。先
 | `codearts/` | 已启用的 CodeArts 出口 |
 | `minimax/` | 已启用的 MiniMax 官方套餐出口 |
 | `trae/` | 已启用的 Trae CN 出口 |
+| `loomy/` | 已启用的 Loomy 出口，例如 `loomy/spark-x2.6` |
 
 例如，用同一个 Key 通过 `wb-intl/deepseek-v4.1-flash` 发起调用：
 
@@ -339,6 +357,12 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 <a id="release"></a>
 ## 更新与发布
+
+### Unreleased
+
+- 运行详情、数据看板和积分扣减历史支持 Loomy 上游返回的实际积分消耗。点「运行详情 → Loomy → Loomy 官方扣分记录」可单独查看账号流水。账单没有网关请求 ID，因此不按时间猜测归属或重复入账。Loomy 对话上游超时延长至 300 秒。
+
+- 新增默认关闭的 Loomy 文本渠道，支持短信、密码、桌面会话导入和手填 Session，可选自动续期，支持多账号切换、动态模型目录和积分查询。
 
 ### 发布流程
 

@@ -85,6 +85,7 @@ import wb_model_gateway
 import wb_panel_settings
 import wb_minimax
 import wb_api_channels
+import wb_loomy
 import wb_channel_accounts
 import wb_channels
 import wb_pool_media
@@ -1523,12 +1524,38 @@ def normalize_usage_cache_aliases(usage):
     return usage
 
 
-def _extract_usage(usage):
+def _reported_points(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        amount = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return amount if math.isfinite(amount) and amount >= 0 else None
+
+
+def _stream_usage(previous, current, *, latest=False):
+    """Keep the token snapshot and last reported points, never sum SSE snapshots."""
+    if not previous:
+        return current
+    if latest and "points_consumed" not in previous and "points_consumed" not in current:
+        return current
+    selected = current if (current.get("total_tokens") or 0) >= (previous.get("total_tokens") or 0) else previous
+    if "points_consumed" in previous or "points_consumed" in current:
+        points = _reported_points(current.get("points_consumed"))
+        if points is None:
+            points = _reported_points(previous.get("points_consumed"))
+        if points is not None:
+            return dict(selected, points_consumed=points)
+    return selected
+
+
+def _extract_usage(usage, realm=None):
     """Normalize the upstream usage block into the fields we track."""
     if not usage:
         return {}
     details = usage.get("completion_tokens_details") or {}
-    return {
+    fields = {
         "prompt_tokens": usage.get("prompt_tokens") or 0,
         "completion_tokens": usage.get("completion_tokens") or 0,
         "reasoning_tokens": details.get("reasoning_tokens") or 0,
@@ -1536,6 +1563,17 @@ def _extract_usage(usage):
         "total_tokens": usage.get("total_tokens") or 0,
         "credit": usage.get("credit") or 0,
     }
+    route = wb_model_gateway.current_route()
+    if (route.usage_realm if route else realm) == "loomy":
+        points = _reported_points(usage.get("points_consumed"))
+        if points is None:
+            points = _reported_points(usage.get("credit"))
+        fields["credit"] = points
+        if points is not None:
+            fields["points_consumed"] = points
+    return fields
+
+
 def row_realm(row):
     """The realm a log row belongs to.
 
@@ -1739,7 +1777,7 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
     without reasoning controls has nothing to report, and rows written before
     this field existed cannot be told apart from it anyway.
     """
-    fields = _extract_usage(usage) or {}
+    fields = _extract_usage(usage, realm) or {}
     usage_missing = not fields
     row = {
         "at": time.time(),
@@ -1828,7 +1866,8 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
         speed_tag = f" {row.get('tokens_per_sec', 0)}t/s" if row.get("tokens_per_sec") else ""
         miss_tag = " usage=missing" if usage_missing else ""
         if kind == "chat":
-            log(f"chat done: model={model}{acc_tag}{egress_tag}{key_tag}{dur} tokens={t_tokens} (in={fields.get('prompt_tokens',0)} out={fields.get('completion_tokens',0)}){speed_tag}{miss_tag}", tag="chat")
+            points_tag = f" points={fields['points_consumed']}" if "points_consumed" in fields else ""
+            log(f"chat done: model={model}{acc_tag}{egress_tag}{key_tag}{dur} tokens={t_tokens} (in={fields.get('prompt_tokens',0)} out={fields.get('completion_tokens',0)}){speed_tag}{miss_tag}{points_tag}", tag="chat")
         else:
             # 媒体请求没有 token 概念，日志行只说"谁的哪个模型、花了多少、用多久"，
             # 并用 kind 当 tag，这样「运行日志」页能单独筛出媒体。
@@ -1932,7 +1971,7 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
     key's model whitelist still land on the right row instead of vanishing
     into the unattributed bucket.
     """
-    fields = _extract_usage(usage) or {}
+    fields = _extract_usage(usage, realm) or {}
     row = {
         "at": time.time(),
         "iso": wb_time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -7377,6 +7416,9 @@ def recent_usage(limit=100, realm=None, page=1, account=None, model=None, key=No
     # are all None when the row is unpriced - the panel must say so rather
     # than show a made-up 0.
     for r in page_rows:
+        # Old Loomy rows defaulted to zero even when the charge was unknown.
+        if r.get("realm") == "loomy" and r.get("credit") == 0 and "points_consumed" not in r:
+            r["credit"] = None
         # 面板「最近请求」要显示发起方，而 usage.jsonl 里存的是 key 的 id；
         # 这里补一个可读的显示名（见 key_label），前端直接渲染成列。
         r["key_name"] = key_label(r.get("key"))
@@ -8588,7 +8630,7 @@ def _new_analytics_stat():
             "requests": 0, "errors": 0,
             "prompt_tokens": 0, "completion_tokens": 0, "reasoning_tokens": 0,
             "cached_tokens": 0, "total_tokens": 0,
-            "credit": 0.0,
+            "credit": 0.0, "loomy_points_reports": 0,
             "cost_cny": 0.0,
             "ttft_sum": 0.0, "ttft_n": 0,
             "speed_sum": 0.0, "speed_n": 0,
@@ -8640,7 +8682,8 @@ def _analytics_row_values(row):
             row.get("credit") or 0,
             row.get("ttft_ms"),
             row.get("tokens_per_sec"),
-            row.get("elapsed_ms"))
+            row.get("elapsed_ms"),
+            row.get("points_consumed") is not None)
 
 
 def _feed_analytics(stat_obj, vals, is_err, cost_cny):
@@ -8663,6 +8706,8 @@ def _feed_analytics(stat_obj, vals, is_err, cost_cny):
     stat_obj["cached_tokens"] += vals[3]
     stat_obj["total_tokens"] += vals[4]
     stat_obj["credit"] += vals[5]
+    if vals[9]:
+        stat_obj["loomy_points_reports"] += 1
     stat_obj["cost_cny"] += cost_cny
     if vals[6]:
         stat_obj["ttft_sum"] += vals[6]
@@ -20213,8 +20258,7 @@ def aggregate_stream(raw_iter, model, resp_id):
             resp_id = chunk["id"]
         u = chunk.get("usage")
         if u:
-            if usage is None or (u.get("total_tokens") or 0) >= (usage.get("total_tokens") or 0):
-                usage = u
+            usage = _stream_usage(usage, u)
         for choice in chunk.get("choices") or []:
             delta = choice.get("delta") or {}
             if delta.get("content"):
@@ -20314,13 +20358,13 @@ def aggregate_stream(raw_iter, model, resp_id):
         if full_c or full_r:
             comp = estimate_tokens(full_c) + estimate_tokens(full_r)
             prompt_est = max(1, comp // 2)
-            usage = {
+            usage = _stream_usage(usage, {
                 "prompt_tokens": prompt_est,
                 "completion_tokens": comp,
                 "total_tokens": prompt_est + comp,
                 "completion_tokens_details": {"reasoning_tokens": estimate_tokens(full_r)},
                 "prompt_tokens_details": {"cached_tokens": 0},
-            }
+            })
     out = {
         "id": resp_id or f"chatcmpl-wb-{uuid.uuid4().hex[:16]}",
         "object": "chat.completion",
@@ -20780,6 +20824,10 @@ def sum_usage(total, part):
     if not isinstance(total, dict):
         total = {}
     for key, value in part.items():
+        if key == "points_consumed":
+            value = _reported_points(value)
+            if value is None:
+                continue
         if isinstance(value, dict):
             total[key] = sum_usage(total.get(key), value)
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -22104,7 +22152,7 @@ def stream_messages_events(raw_iter, model, holder=None, web_meta=None):
         # carries both the usage block and the finish_reason (and no delta),
         # so skipping it here would zero out every streaming usage row.
         if isinstance(chunk.get("usage"), dict):
-            state["usage"] = chunk["usage"]
+            state["usage"] = _stream_usage(state.get("usage"), chunk["usage"], latest=True)
         choices = chunk.get("choices") if isinstance(chunk.get("choices"), list) else []
         if not choices:
             continue
@@ -22600,13 +22648,13 @@ def stream_responses_events(upstream, model, holder):
             if out_txt or rs_txt:
                 comp = estimate_tokens(out_txt) + estimate_tokens(rs_txt)
                 prompt_est = max(1, estimate_tokens(str(meta.get("input") or "")))
-                usage = {
+                usage = _stream_usage(usage, {
                     "prompt_tokens": prompt_est,
                     "completion_tokens": comp,
                     "total_tokens": prompt_est + comp,
                     "completion_tokens_details": {"reasoning_tokens": estimate_tokens(rs_txt)},
                     "prompt_tokens_details": {"cached_tokens": 0},
-                }
+                })
                 holder["usage"] = usage
         # DeepSeek occasionally burns the whole round on reasoning and returns
         # no text at all. Emitting response.completed here makes the client
@@ -22664,9 +22712,8 @@ def stream_responses_events(upstream, model, holder):
             return
         u = chunk.get("usage")
         if u:
-            if usage is None or (u.get("total_tokens") or 0) >= (usage.get("total_tokens") or 0):
-                usage = u
-                holder["usage"] = usage
+            usage = _stream_usage(usage, u)
+            holder["usage"] = usage
         for choice in chunk.get("choices") or []:
             delta = choice.get("delta") or {}
             piece = delta.get("reasoning_content")
@@ -24044,7 +24091,8 @@ class Handler(BaseHTTPRequestHandler):
         Model listings stay reachable with the API key alone so that plain
         OpenAI clients can keep discovering models.
         """
-        if path in ("/panel/model-catalog", "/panel/deepseek/balance", "/panel/channel-balance") or path.startswith("/accounts"):
+        if path in ("/panel/model-catalog", "/panel/deepseek/balance", "/panel/channel-balance",
+                    "/panel/loomy/debits") or path.startswith("/accounts"):
             return True
         if path.startswith("/usage") or path.startswith("/v1/usage"):
             return True
@@ -24185,6 +24233,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_panel_status()
         if path == "/panel/trae/oauth/status":
             return self._get_trae_oauth_status(query)
+        if path == "/panel/loomy/debits":
+            return self._get_loomy_debits(query.get("uid", [""])[0])
         if path in ("/panel/deepseek/balance", "/panel/channel-balance"):
             realm = "deepseek" if path == "/panel/deepseek/balance" else query.get("channel", [""])[0]
             return self._get_channel_balance(realm, query.get("uid", [""])[0])
@@ -24298,6 +24348,30 @@ class Handler(BaseHTTPRequestHandler):
             # wb_agents、不做任何探测（issue #246）。
             return self._json(200, {"enabled": self._agents_client_allowed()})
         return self._error(404, "not found", "invalid_request_error")
+
+    def _get_loomy_debits(self, uid):
+        config = wb_settings.api_text_config(ACCOUNTS_DIR, "loomy")
+        account = next((a for a in wb_api_channels.active_accounts(config) if a["uid"] == uid), None)
+        if not config["enabled"] or not account:
+            return self._error(404, "Loomy account unavailable")
+        try:
+            ledger = wb_api_channels.loomy_debits(account)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            return self._error(502, "Loomy rejected the ledger query")
+        except (OSError, ValueError):
+            return self._error(502, "Could not retrieve the Loomy ledger")
+        # No gateway request id in the upstream ledger. Never guess a match
+        # based on the model or time, or add these rows to gateway totals.
+        rows = []
+        for entry in ledger:
+            points = _reported_points(entry.get("pointsActual"))
+            at = _reported_points(entry.get("createdAt"))
+            if points is not None and at:
+                rows.append({"at": at / 1000 if at >= 1e12 else at,
+                             "model": str(entry.get("modelName") or "")[:256], "credit": points})
+        return self._json_panel(200, {"rows": rows})
+
     def _get_channel_balance(self, realm, uid):
         try:
             return self._json_panel(200, wb_channel_accounts.balance(ACCOUNTS_DIR, realm, uid))
@@ -29615,6 +29689,30 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._handle_settings_save()
+        if path in ("/panel/loomy/sms", "/panel/loomy/login", "/panel/loomy/renew"):
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            if not isinstance(payload, dict) or not wb_settings.channel_states(ACCOUNTS_DIR)["loomy"]:
+                return self._error(400, "Enable Loomy first.", "invalid_request_error")
+            try:
+                if path == "/panel/loomy/sms":
+                    return self._json_panel(200, wb_loomy.send_sms(payload))
+                if path == "/panel/loomy/renew":
+                    uid = payload.get("uid")
+                    wb_loomy.renew(ACCOUNTS_DIR, uid)
+                else:
+                    uid = wb_loomy.login(ACCOUNTS_DIR, payload)
+                config = wb_settings.api_text_config(ACCOUNTS_DIR, "loomy")
+                reconcile_active_realm()
+                return self._json_panel(200, {"uid": uid, "api_channel_accounts": {
+                    "loomy": wb_api_channels.public_accounts(config)}})
+            except wb_loomy.LoginError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+            except (OSError, ValueError):
+                return self._error(400, "Could not save the Loomy account.", "invalid_request_error")
         if path == "/trae/oauth/start":
             # 面板里点「浏览器授权登录」：生成 Trae 授权地址，回调固定落在
             # 127.0.0.1:<本机端口>/authorize。body 已在分发前排空。
@@ -30293,8 +30391,7 @@ class Handler(BaseHTTPRequestHandler):
                         if isinstance(maybe, dict):
                             u = maybe.get("usage")
                             if u:
-                                if last_usage is None or (u.get("total_tokens") or 0) >= (last_usage.get("total_tokens") or 0):
-                                    last_usage = u
+                                last_usage = _stream_usage(last_usage, u)
                                 # Usage belongs in a trailing choices-less frame (the
                                 # include_usage contract), not on a chunk that also
                                 # carries choices: strict clients and downstream
@@ -30425,13 +30522,13 @@ class Handler(BaseHTTPRequestHandler):
                 full_s = "".join(streamed_text)
                 if full_s:
                     comp = estimate_tokens(full_s)
-                    last_usage = {
+                    last_usage = _stream_usage(last_usage, {
                         "prompt_tokens": max(1, comp // 2),
                         "completion_tokens": comp,
                         "total_tokens": max(1, comp // 2) + comp,
                         "completion_tokens_details": {"reasoning_tokens": 0},
                         "prompt_tokens_details": {"cached_tokens": 0},
-                    }
+                    })
             outcome = "failed" if pending_finish == "error" else "completed"
             if outcome == "failed":
                 record_error(getattr(upstream, "_wb_billed_model", model), stream_error_status,
@@ -30751,6 +30848,7 @@ def _bootstrap_runtime(args):
     from wb_scheduler import Scheduler
     SCHEDULER = Scheduler(POOL)
     SCHEDULER.start()
+    wb_loomy.start(ACCOUNTS_DIR)
     # 目录兜底：每天至少从上游 API 取一次（活跃使用的部署里 300s 缓存早就
     # 刷得更新，这个线程只兜长时间没人访问 / 一直吃缓存文件或内置快照）。
     start_catalog_daily()

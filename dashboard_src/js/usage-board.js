@@ -373,7 +373,9 @@ function renderKpis(){
   // ⑥ 花费
   const usd = a.usd_cny ? w.cost_cny / a.usd_cny : null;
   $('kCost').innerHTML = `<span style="color:var(--red)" ${w.cost_cny != null ? `data-tip="${fullNum(w.cost_cny, 4)} 元"` : ''}>${fmtCostCny(w.cost_cny)}</span>`;
-  $('kCostSub').innerHTML = usd != null ? `<span style="color:var(--green)">${usd.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span> · 积分消耗 ${numSpan(w.credit, 1)}` : '—';
+  $('kCostSub').innerHTML = a.realm === 'loomy'
+    ? '积分消耗 ' + loomyPoints(w.loomy_points_reports ? w.credit : null)
+    : usd != null ? `<span style="color:var(--green)">${usd.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span> · 积分消耗 ${numSpan(w.credit, 1)}` : '—';
 
   const updated = a.updated_at ? new Date(a.updated_at * 1000) : new Date();
   $('pageSub').textContent = `区间 ${fmtCompact(w.total_tokens)} tokens · ${fmtCompact(w.requests)} 次请求 · 更新于 ${updated.toLocaleTimeString('zh-CN', {hour12:false})}`;
@@ -688,7 +690,8 @@ const dimDefs = {
         tokSub: `思考 ${fmtCompact(m.window.reasoning_tokens ?? m.window.reasoning ?? 0)} · 缓存 ${fmtCompact(m.window.cached_tokens ?? 0)}`,
         speed: m.window.speed_avg,
         cache: m.window.cache_hit_pct,
-        credit: CHANNEL_BY_ROUTE.get(m.model?.split('/')[0])?.api_catalog || m.window.credit == null
+        credit: m.model?.startsWith('loomy/') ? loomyPoints(m.window.loomy_points_reports ? m.window.credit : null)
+          : CHANNEL_BY_ROUTE.get(m.model?.split('/')[0])?.api_catalog || m.window.credit == null
           ? '—' : Number(m.window.credit).toFixed(2),
         cost: m.window.cost_cny,
       }));
@@ -722,7 +725,8 @@ const dimDefs = {
           tokSub: `思考 ${fmtCompact(acc.window.reasoning_tokens)} · 缓存 ${fmtCompact(acc.window.cached_tokens)}`,
           speed: acc.window.speed_avg,
           cache: acc.window.cache_hit_pct,
-          credit: isMiniMax || API_TEXT_CHANNELS.includes(realm) || acc.window.credit == null
+          credit: realm === 'loomy' ? loomyPoints(acc.window.loomy_points_reports ? acc.window.credit : null)
+            : isMiniMax || API_TEXT_CHANNELS.includes(realm) || acc.window.credit == null
             ? '—' : Number(acc.window.credit).toFixed(2),
           cost: acc.window.cost_cny,
         };

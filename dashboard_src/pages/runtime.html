@@ -17,6 +17,19 @@
   <div class="gw-summary"><div class="cards" id="cards"></div></div>
   </div>
 
+  <details id="loomyLedger" hidden ontoggle="if(this.open) loadLoomyLedger()">
+    <summary>Loomy 官方扣分记录</summary>
+    <div class="sec-tools">
+      <select id="loomyLedgerAccount" aria-label="Loomy 账号" onchange="loadLoomyLedger()"></select>
+      <button type="button" class="sec mini" onclick="loadLoomyLedger()">刷新记录</button>
+      <span class="set-desc" id="loomyLedgerStatus" role="status"></span>
+    </div>
+    <p class="set-desc">显示该账号最近 50 笔流水中的扣分，可能包含其他客户端的调用。账单不重复计入网关统计。</p>
+    <div class="table-wrap"><table class="data-cards">
+      <thead><tr><th>时间</th><th>模型</th><th class="num">实扣积分</th></tr></thead>
+      <tbody id="loomyLedgerRows"></tbody>
+    </table></div>
+  </details>
   <section id="recentRequestsSection">
     <div class="sec-head">
       <h2>请求列表<em id="recentRealmTag"></em><em id="recentCount"></em></h2>

@@ -1,9 +1,10 @@
-"""Official API key channels using the gateway's Chat Completions codecs."""
+"""Bearer credential channels using the gateway's Chat Completions codecs."""
 
 import hashlib
 from itertools import count
 import json
 import re
+import secrets
 from threading import Lock
 import time
 from urllib.error import HTTPError
@@ -13,12 +14,15 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 CHAT_BASE = {
     "zhipu": "https://open.bigmodel.cn/api/coding/paas/v4",
     "deepseek": "https://api.deepseek.com",
+    "loomy": "https://loomyad.xunfei.cn/api/v1",
 }
 DOCS = {
     "zhipu": "https://docs.bigmodel.cn/cn/coding-plan/overview",
     "deepseek": "https://api-docs.deepseek.com/api/list-models/",
+    "loomy": "https://github.com/Patrick130306/loomy2api/blob/main/docs/PROTOCOL.md",
 }
-BALANCE_PATHS = {"deepseek": "/user/balance"}
+BALANCE_PATHS = {"deepseek": "/user/balance",
+                 "loomy": "/points/records?record_type=all&page_no=1&page_size=1"}
 ZHIPU_QUOTA_URL = "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
 _CHAT_FIELDS = ("model", "messages", "tools", "tool_choice", "parallel_tool_calls",
                 "temperature", "top_p", "stop", "response_format", "user")
@@ -29,6 +33,7 @@ _lock = Lock()
 _order = count()
 _last_used = {}
 _deepseek_catalog = {}
+_loomy_catalog = {}
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -46,7 +51,9 @@ class _ApiAccount:
 
 
 def active_accounts(config):
-    return [account for account in config["accounts"] if account.get("enabled") is not False]
+    now = time.time()
+    return [account for account in config["accounts"] if account.get("enabled") is not False
+            and not (account.get("loomy_mode") and 0 < account.get("expires_at", 0) <= now)]
 
 
 def configured(config):
@@ -54,14 +61,26 @@ def configured(config):
 
 
 def public_accounts(config):
-    return [{"uid": account["uid"], "name": account.get("name") or account["uid"],
-             "enabled": account.get("enabled") is not False} for account in config["accounts"]]
+    rows = []
+    for account in config["accounts"]:
+        row = {"uid": account["uid"], "name": account.get("name") or account["uid"],
+               "enabled": account.get("enabled") is not False}
+        if account.get("loomy_mode"):
+            row.update(login_mode=account["loomy_mode"], expires_at=account.get("expires_at"),
+                       auto_renew=bool(account.get("loomy_renewal")), renew_failed=bool(account.get("renew_failed")))
+        rows.append(row)
+    return rows
 
 
 def _open(url, account, payload=None, timeout=12, *, bearer=True):
     headers = {"Authorization": ("Bearer " if bearer else "") + account["api_key"],
                "Accept": "application/json" if payload is None else "text/event-stream"}
-    if payload is not None:
+    loomy = url.startswith(CHAT_BASE["loomy"] + "/")
+    if loomy:
+        # Loomy requires a fresh W3C trace context even on catalogue and points reads.
+        headers.update({"token": account["api_key"], "loomy-version": "0.9.38",
+                        "traceparent": "00-" + secrets.token_hex(16) + "-" + secrets.token_hex(8) + "-01"})
+    if payload is not None or loomy:
         headers["Content-Type"] = "application/json"
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     return _http.open(Request(url, data=data, headers=headers), timeout=timeout)
@@ -118,29 +137,63 @@ def _deepseek_models(payload):
     return result
 
 
+def _loomy_models(payload):
+    rows = payload.get("data")
+    if not isinstance(rows, list):
+        raise ValueError("Loomy did not return a model catalogue")
+    models = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            continue
+        mid = row["id"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}", mid):
+            continue
+        caps = row.get("capabilities")
+        caps = caps if isinstance(caps, dict) else {}
+        # Only expose chat models through the shared streaming text adapter.
+        if (caps.get("streaming") is False or caps.get("image_generation") or caps.get("embedding")
+                or row.get("type") in ("image", "image_generation", "embedding", "embeddings")
+                or mid.lower().startswith(("hy-image-", "doubao-seedream-", "qwen-image-"))):
+            continue
+        levels = row.get("reasoning_efforts")
+        levels = [v for v in levels if isinstance(v, str)] if isinstance(levels, list) else []
+        modalities = row.get("modalities")
+        vision = caps.get("vision", isinstance(modalities, list) and "image" in modalities) is True
+        reasoning = caps.get("reasoning", bool(levels)) is True
+        multiplier = row.get("multiplier")
+        models.append({"id": mid, "object": "model", "owned_by": "loomy",
+                       "name": row.get("name") or mid,
+                       "credits": multiplier if type(multiplier) in (int, float) and multiplier > 0 else None,
+                       "context_length": row.get("context_length"), "context_window": row.get("context_length"),
+                       "max_output_tokens": row.get("max_output_tokens"), "max_output": row.get("max_output_tokens"),
+                       "input_modalities": ["text", "image"] if vision else ["text"],
+                       "supports_vision": vision, "supports_tool_calls": caps.get("function_calling") is True,
+                       "supports_reasoning": reasoning, "reasoning_can_disable": reasoning,
+                       "reasoning_efforts": levels})
+    if not models:
+        raise ValueError("Loomy returned no chat models")
+    return models
+
+
 def model_catalog(realm, config, *, force=False):
     meta = {"source": realm, "docs_url": DOCS[realm], "fetched_at": None, "stale": False}
     if not configured(config):
         return [], meta
-    return _CATALOGUE_READERS[realm](config, meta, force)
-
-
-def _zhipu_catalogue(config, meta, force):
-    return _zhipu_models(), meta
-
-
-def _deepseek_catalogue(config, meta, force):
+    if realm == "zhipu":
+        return _zhipu_models(), meta
+    cache, parse_models = {"deepseek": (_deepseek_catalog, _deepseek_models),
+                           "loomy": (_loomy_catalog, _loomy_models)}[realm]
     accounts = active_accounts(config)
     key = tuple(sorted(hashlib.sha256(account["api_key"].encode()).hexdigest() for account in accounts))
     now = time.time()
     with _lock:
-        cached = _deepseek_catalog.get(key)
+        cached = cache.get(key)
     if cached and now < cached["retry_at"] and not force:
         return cached["models"], cached["meta"]
     models = None
     for account in accounts:
         try:
-            models = _deepseek_models(_official_json(CHAT_BASE["deepseek"] + "/models", account))
+            models = parse_models(_official_json(CHAT_BASE[realm] + "/models", account))
             break
         except HTTPError as exc:
             if exc.fp is not None:
@@ -153,14 +206,11 @@ def _deepseek_catalogue(config, meta, force):
     else:
         meta["fetched_at"] = now
     with _lock:
-        if len(_deepseek_catalog) >= 16 and key not in _deepseek_catalog:
-            _deepseek_catalog.pop(next(iter(_deepseek_catalog)))
-        _deepseek_catalog[key] = {"models": models, "meta": meta,
-                                  "retry_at": now + (30 if meta["stale"] else _CATALOG_TTL)}
+        if len(cache) >= 16 and key not in cache:
+            cache.pop(next(iter(cache)))
+        cache[key] = {"models": models, "meta": meta,
+                      "retry_at": now + (30 if meta["stale"] else _CATALOG_TTL)}
     return models, meta
-
-
-_CATALOGUE_READERS = {"deepseek": _deepseek_catalogue, "zhipu": _zhipu_catalogue}
 
 
 def _deepseek_options(body, payload, effort, disabled):
@@ -186,7 +236,27 @@ def _zhipu_options(body, payload, effort, disabled):
     return effort
 
 
-_REQUEST_OPTIONS = {"deepseek": _deepseek_options, "zhipu": _zhipu_options}
+def _loomy_options(body, payload, effort, disabled):
+    body["stream_options"] = {"include_usage": True}
+    thinking = payload.get("thinking")
+    enabled = payload.get("enable_thinking")
+    template = payload.get("chat_template_kwargs")
+    if enabled is None and isinstance(template, dict):
+        enabled = template.get("enable_thinking")
+    if isinstance(thinking, dict) and thinking.get("type") in ("enabled", "adaptive"):
+        enabled = True
+    if disabled or enabled is False:
+        body["enable_thinking"] = False
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+        return "none"
+    if enabled is True:
+        body["enable_thinking"] = True
+    if effort:
+        body["reasoning_effort"] = effort
+    return effort or None
+
+
+_REQUEST_OPTIONS = {"deepseek": _deepseek_options, "zhipu": _zhipu_options, "loomy": _loomy_options}
 
 
 def _chat_body(realm, payload):
@@ -222,7 +292,8 @@ def open_chat(realm, config, payload, *, allowed_accounts=None):
             _last_used[account["uid"]] = next(_order)
         accounts.remove(account)
         try:
-            response = _open(url, account, body, timeout=120)
+            # Loomy can queue a generation for longer than the standard 120 s.
+            response = _open(url, account, body, timeout=300 if realm == "loomy" else 120)
         except HTTPError as exc:
             status = exc.code
             if exc.fp is not None:
@@ -232,6 +303,13 @@ def open_chat(realm, config, payload, *, allowed_accounts=None):
             if status in (401, 403) or status >= 500 or 300 <= status < 400:
                 status = 502
             raise HTTPError(url, status, "Upstream API rejected the request", None, None) from None
+        except TimeoutError:
+            if realm == "loomy":
+                error = HTTPError(url, 504, "Loomy timed out", None, None)
+                error.wb_body = b"Loomy timed out waiting for a chat response"
+                error.account_uid = account["uid"]
+                raise error from None
+            raise HTTPError(url, 502, "Upstream API could not be reached", None, None) from None
         except OSError:
             raise HTTPError(url, 502, "Upstream API could not be reached", None, None) from None
         if response.headers.get_content_type() != "text/event-stream":
@@ -240,8 +318,22 @@ def open_chat(realm, config, payload, *, allowed_accounts=None):
         return response, _ApiAccount(account["uid"], realm), effort
 
 
+def loomy_debits(account):
+    url = CHAT_BASE["loomy"] + "/points/records?record_type=all&page_no=1&page_size=50"
+    data = _official_json(url, account).get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("list"), list):
+        raise ValueError("Invalid Loomy ledger")
+    return [row for row in data["list"][:50] if isinstance(row, dict) and row.get("direction") == "debit"]
+
+
 def balance(realm, account):
     data = _official_json(CHAT_BASE[realm] + BALANCE_PATHS[realm], account)
+    if realm == "loomy":
+        points = data.get("data")
+        if not isinstance(points, dict) or points.get("availableBalance") is None:
+            raise ValueError("Loomy did not return available points")
+        return {"remaining": points["availableBalance"], "balance": points.get("balance"),
+                "daily_balance": points.get("dailyBalance")}
     rows = data.get("balance_infos")
     if not isinstance(rows, list):
         raise ValueError("Upstream did not return balance information")

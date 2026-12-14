@@ -884,6 +884,20 @@ html[data-ui="next"] :is(#pageGateway,#pageAccounts,#pageAgents) .page-head .rea
 .provider-account-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:12px 0}
 .provider-account-form .set-desc{flex-basis:100%;margin:0}
 .provider-account-form[hidden]{display:none}
+#loomyLoginForm{padding:16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel)}
+#loomyLoginForm [hidden],#loomyLoginStatus:empty{display:none}
+#loomyLoginForm .field{min-width:0;max-width:100%}
+#loomyLoginForm input{max-width:100%;box-sizing:border-box}
+.loomy-methods,.loomy-consent{display:flex;flex-basis:100%;align-items:center;gap:8px;flex-wrap:wrap}
+.loomy-consent{font-size:13px}
+.loomy-methods [aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--panel2)}
+#loomyLoginStatus{color:var(--accent2)}
+#loomyLoginStatus[data-error="true"]{color:var(--bad)}
+#loomyLedger{padding:12px 16px;margin:12px 0;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel)}
+#loomyLedger[hidden]{display:none}
+#loomyLedger summary{cursor:pointer;font-weight:600}
+#loomyLedger .sec-tools{margin-top:12px;flex-wrap:wrap}
+#loomyLedger .table-wrap{max-height:320px;overflow:auto}
 :is(#minimaxAccountsSection,#apiChannelAccountsSection) .sec-head{align-items:baseline;flex-wrap:wrap;gap:6px 16px}
 :is(#miniMaxAccountStatus,#apiChannelAccountStatus){margin:0}
 .provider-account-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));gap:12px}

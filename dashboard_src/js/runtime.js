@@ -354,7 +354,8 @@ async function refreshInner(gen, polled, recentOnly, signal){
         + '<td class="c-think num" data-label="思考">' + fmt(r.reasoning_tokens) + '</td>'
         + '<td class="num" data-label="缓存">' + (r.cache_hit_pct!=null ? r.cache_hit_pct+'%' : '—') + '</td>'
         + '<td class="num" data-label="总 token"><b>' + fmt(r.total_tokens) + '</b></td>'
-        + '<td class="c-credit num" data-label="积分">' + (r.credit != null ? Number(r.credit).toFixed(2) : '—') + '</td>'
+        + '<td class="c-credit num" data-label="积分">' + (r.realm === 'loomy' ? loomyPoints(r.credit)
+          : r.credit != null ? Number(r.credit).toFixed(2) : '—') + '</td>'
         + '<td data-label="OpenRouter 价估算" class="cost-cell pricing-col num"'
         +   (costKey ? ' data-cost-key="' + esc(costKey) + '"' : '') + '>'
         +   fmtCost(r.cost_cny)

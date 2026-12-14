@@ -37,6 +37,8 @@ CHANNELS = (
     Channel("trae", "trae", "Trae CN", "Trae", "trae", "credits", "Trae", 6,
             account_help="使用 Trae CN 账号的 Cloud-IDE-JWT 与 refresh token；模型与额度按 Trae 账号结算。",
             quota_url="https://www.trae.cn/", balance=True),
+    Channel("loomy", "loomy", "Loomy", "Loomy", "api_key", "credits", "Loomy", 7,
+            account_help="填写自己账号的 Loomy session。会话过期后请编辑账号并更新凭证。", balance=True),
 )
 
 BY_REALM = {channel.realm: channel for channel in CHANNELS}

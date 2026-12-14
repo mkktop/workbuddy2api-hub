@@ -370,6 +370,11 @@ function syncRuntimeScope(){
     button.setAttribute('aria-pressed', String(selected));
   });
   const label = realmLabel(RUNTIME_REALM);
+  const ledger = document.getElementById('loomyLedger');
+  if(ledger){
+    ledger.hidden = RUNTIME_REALM !== 'loomy';
+    if(ledger.hidden) ledger.open = false;
+  }
   const scope = document.getElementById('runtimeScopeNote');
   if(scope) scope.textContent = label + ' · 累计用量';
   const recentTag = document.getElementById('recentRealmTag');
@@ -773,10 +778,13 @@ function renderProviderAccountCards(rows, realm, accounts){
       + '<div class="provider-account-head"><div class="provider-account-name"><h3>' + esc(account.name) + '</h3>'
       + (account.region ? '<span class="badge">' + (account.region === 'cn' ? '中国站' : '国际站') + '</span>' : '')
       + (account.expires_at ? '<span class="badge ' + (account.expires_at * 1000 > Date.now() ? 'ok">凭证有效' : 'off">凭证已过期') + '</span>' : '')
+      + (realm === 'loomy' ? loomyAccountBadges(account) : '')
       + (account.credits ? '<span class="badge" title="官方积分余额（剩余 / 总额）"><b>' + esc(account.credits.remaining || '—')
         + '</b> / ' + esc(account.credits.total || '—') + ' 积分</span>' : '')
       + '<span class="badge st ' + (account.enabled ? 'ok">已启用' : 'off">已停用') + '</span></div>'
       + '<div class="sec-tools">'
+      + (realm === 'loomy' && account.auto_renew && account.enabled
+        ? '<button type="button" class="sec mini" onclick="renewLoomy(this)">立即续期</button>' : '')
       + '<button type="button" class="sec mini" onclick="editProviderAccount(this)">编辑</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, false)">' + (account.enabled ? '停用' : '启用') + '</button>'
       + '<button type="button" class="sec mini" onclick="changeProviderAccount(this, true)">删除</button></div></div>'
@@ -1203,6 +1211,13 @@ function accountResourceMeter(label, value, detail = ''){
 
 function providerResourceMarkup(realm, data){
   if(!data) return '';
+  if(realm === 'loomy'){
+    return '<div class="provider-resource-window"><div>'
+      + '<div><span class="set-desc">剩余可用积分</span><br><b>' + esc(data.remaining ?? '—') + '</b></div>'
+      + '<div><span class="set-desc">积分余额</span><br><b>' + esc(data.balance ?? '—') + '</b></div>'
+      + '<div><span class="set-desc">每日赠送余额</span><br><b>' + esc(data.daily_balance ?? '—') + '</b></div>'
+      + '</div></div>';
+  }
   if(realm === 'trae'){
     return '<div class="provider-resource-window"><div>'
       + '<div><span class="set-desc">套餐档位</span><br><b>' + esc(data.account_tier || '—') + '</b></div>'
@@ -1335,6 +1350,7 @@ function renderApiChannelAccounts(realm){
   if(!section) return;
   const channel = channelDefinition(realm);
   section.hidden = channel?.adapter !== 'api_key';
+  if(section.dataset.channel === 'loomy' && realm !== 'loomy') closeLoomyLogin();
   section.dataset.channel = realm;
   const form = document.getElementById('apiChannelAccountForm');
   if(form?.dataset.channel && form.dataset.channel !== realm){
@@ -1351,6 +1367,7 @@ function renderApiChannelAccounts(realm){
 }
 
 function editApiChannelAccount(uid = '', channel = window.VIEW_REALM){
+  if(channel === 'loomy') return openLoomyLogin(uid);
   const account = (window.API_CHANNEL_ACCOUNTS?.[channel] || []).find(row => row.uid === uid);
   const form = document.getElementById('apiChannelAccountForm');
   form.dataset.channel = channel;
@@ -1367,6 +1384,10 @@ function editApiChannelAccount(uid = '', channel = window.VIEW_REALM){
 async function updateApiChannelAccount(channel, account){
   const data = await postJSON('/settings/save', {api_channel_account: {channel, account}});
   if(account.api_key || account.action === 'delete') ACCOUNT_RESOURCE_CACHE.delete(channel + ':' + account.uid);
+  return applyApiAccountResult(channel, data);
+}
+
+async function applyApiAccountResult(channel, data){
   window.API_CHANNEL_ACCOUNTS = {...window.API_CHANNEL_ACCOUNTS, ...data.api_channel_accounts};
   window.updateUI();
   await refreshActiveRealm();
